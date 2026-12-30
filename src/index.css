@@ -7430,10 +7430,10 @@ select::-webkit-scrollbar-thumb:hover {
 
 /* ??????DOM data ??? z-index?store ???????? App re-render */
 .node-wrapper[data-gen-prompt-panel-open="true"] {
-    z-index: 105 !important;
+    z-index: 130 !important;
 }
 .node-wrapper.node-selected-border[data-gen-prompt-panel-open="true"] {
-    z-index: 106 !important;
+    z-index: 131 !important;
 }
 
 /* ???????????? opacity + ?? translate ???

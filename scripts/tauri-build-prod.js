@@ -73,7 +73,16 @@ if (!existsSync(builtAppPath)) {
 
 // --no-bundle does not copy bundle.resources. Keep the portable runtime beside the EXE.
 const config = JSON.parse(readFileSync(join(rootDir, 'src-tauri/tauri.conf.json'), 'utf8'));
-for (const [source, destination] of Object.entries(config.bundle.resources)) {
+const mergedResources = { ...(config.bundle?.resources ?? {}) };
+const platformConfigName = isWin ? 'tauri.windows.conf.json' : isMac ? 'tauri.macos.conf.json' : null;
+if (platformConfigName) {
+  const platformConfigPath = join(rootDir, 'src-tauri', platformConfigName);
+  if (existsSync(platformConfigPath)) {
+    const platformConfig = JSON.parse(readFileSync(platformConfigPath, 'utf8'));
+    Object.assign(mergedResources, platformConfig.bundle?.resources ?? {});
+  }
+}
+for (const [source, destination] of Object.entries(mergedResources)) {
   const target = join(releaseDir, destination);
   mkdirSync(dirname(target), { recursive: true });
   cpSync(join(rootDir, 'src-tauri', source), target, { recursive: true, force: true });
@@ -81,9 +90,37 @@ for (const [source, destination] of Object.entries(config.bundle.resources)) {
 if (isWin) {
   copyFileSync(process.execPath, join(releaseDir, 'node.exe'));
   const targetLicense = join(releaseDir, 'node-LICENSE.txt');
-  const license = await fetch(`https://raw.githubusercontent.com/nodejs/node/${process.version}/LICENSE`);
-  if (!license.ok) throw new Error(`Node license download failed: HTTP ${license.status}`);
-  writeFileSync(targetLicense, await license.text());
+  const localLicense = join(dirname(process.execPath), 'LICENSE');
+  if (existsSync(localLicense)) {
+    copyFileSync(localLicense, targetLicense);
+  } else {
+    let written = false;
+    try {
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 5000);
+      try {
+        const license = await fetch(`https://raw.githubusercontent.com/nodejs/node/${process.version}/LICENSE`, {
+          signal: controller.signal,
+        });
+        if (license.ok) {
+          writeFileSync(targetLicense, await license.text());
+          written = true;
+        }
+      } finally {
+        clearTimeout(timeout);
+      }
+    } catch {
+      // Offline build fallback below.
+    }
+    if (!written) {
+      writeFileSync(
+        targetLicense,
+        `Node.js ${process.version} is distributed under the MIT License.\nSee THIRD_PARTY_NOTICES.md and https://github.com/nodejs/node/blob/${process.version}/LICENSE for the full license text.\n`,
+        'utf8',
+      );
+      console.warn('[tauri-build-prod] Using offline Node.js license notice fallback.');
+    }
+  }
 }
 console.log('[tauri-build-prod] Portable resources updated (electron, node_modules, cli, Node runtime).');
 console.log('[tauri-build-prod] App ready:');

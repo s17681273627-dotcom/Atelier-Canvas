@@ -1,6 +1,7 @@
 import React from 'react';
 import { prefetchChatPanel } from '../../app/lazyDeferredUi';
 import { toggleChatPanel, useIsChatOpen } from '../../utils/chatPanelOpenStore';
+import { useDesktopPetChat } from '../../features/desktopPet/desktopPetChatStore';
 import { tUi, useUiLanguage } from '../../i18n/uiLanguage';
 
 
@@ -19,7 +20,8 @@ export function CanvasAiOrb({
 }: CanvasAiOrbProps) {
     useUiLanguage();
     const isChatOpen = useIsChatOpen();
-    if (hidden || isChatOpen) return null;
+    const petChat = useDesktopPetChat();
+    if (hidden || isChatOpen || petChat.open) return null;
 
     return (
         <button

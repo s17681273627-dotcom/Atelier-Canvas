@@ -107,7 +107,7 @@
 .desktop-pet__bubble { white-space:normal; width:max-content; overflow-wrap:anywhere; }
 .desktop-pet__bubble[data-theme="light"] { background:#fafafa; color:#27272a; border-color:rgba(0, 0, 0, 0.18); }
 .desktop-pet:focus-visible { outline:2px solid #60a5fa; outline-offset:3px; border-radius:18px; }
-.desktop-pet-chat { position:fixed; z-index:140; right:24px; bottom:24px; width:min(330px, calc(100vw - 24px)); color:#ddd; font-size:12px; }
+.desktop-pet-chat { position:fixed; z-index:145; right:24px; bottom:24px; width:min(330px, calc(100vw - 24px)); color:#ddd; font-size:12px; }
 .desktop-pet-chat form { display:flex; align-items:center; gap:7px; min-height:40px; padding:5px 8px; border-radius:24px; background:#202022f5; }
 .desktop-pet-chat textarea { display:block; flex:1; min-width:0; height:26px; max-height:72px; resize:none; padding:5px 0; background:transparent; outline:none; line-height:16px; user-select:text; }
 .desktop-pet-chat textarea::placeholder { color:#777; }

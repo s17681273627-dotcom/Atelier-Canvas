@@ -1,7 +1,7 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
   "productName": "Atelier",
-  "version": "1.4.0",
+  "version": "1.4.1",
   "identifier": "com.qiaodoumayi.studio",
   "build": {
     "frontendDist": "../dist",
@@ -108,12 +108,9 @@
   },
   "bundle": {
     "active": true,
-    "targets": ["nsis"],
     "resources": {
       "resources/canvas-mcp/server.cjs": "canvas-mcp/server.cjs",
       "resources/canvas-mcp/setup.cjs": "canvas-mcp/setup.cjs",
-      "resources/psd-ui": "psd-ui",
-      "../tools/sketch-ui/dist/sketch_ui.exe": "sketch-ui/sketch_ui.exe",
       "resources/image-wash/manifest.json": "image-wash/manifest.json",
       "../cli/qiaodoumay-cli": "cli/qiaodoumay-cli",
       "../electron/codex-image-worker.mjs": "electron/codex-image-worker.mjs",
@@ -121,11 +118,9 @@
       "../electron/antigravity-chat.mjs": "electron/antigravity-chat.mjs",
       "../electron/antigravity-harness-mcp.mjs": "electron/antigravity-harness-mcp.mjs",
       "../electron/file-convert-worker.mjs": "electron/file-convert-worker.mjs",
-      "../electron/file-convert-extract.ps1": "electron/file-convert-extract.ps1",
       "../electron/codex-executable.cjs": "electron/codex-executable.cjs",
       "../node_modules/@openai/codex-sdk": "node_modules/@openai/codex-sdk",
-      "../node_modules/@openai/codex": "node_modules/@openai/codex",
-      "../node_modules/@openai/codex-win32-x64": "node_modules/@openai/codex-win32-x64"
+      "../node_modules/@openai/codex": "node_modules/@openai/codex"
     },
     "icon": [
       "icons/32x32.png",

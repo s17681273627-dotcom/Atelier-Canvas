@@ -124,7 +124,21 @@ export function DesktopPetOverlay({
         const vw = viewport.width;
         const vh = viewport.height;
         const next = pos || defaultPetPos(display.width, display.height, vw, vh, viewportReserve);
-        return clampPetPos(next.x, next.y, display.width, display.height, vw - (chatOpen ? getChatSidebarWidthPx() : 0), vh, 0);
+        const clamped = clampPetPos(next.x, next.y, display.width, display.height, vw - (chatOpen ? getChatSidebarWidthPx() : 0), vh, 0);
+        if (chatOpen && typeof document !== 'undefined') {
+            const dockEl = document.querySelector('[data-canvas-bottom-left-dock="true"]') as HTMLElement | null;
+            const dockRect = dockEl?.getBoundingClientRect();
+            if (
+                dockRect &&
+                dockRect.width > 1 &&
+                dockRect.height > 1 &&
+                clamped.x < dockRect.right + 12 &&
+                clamped.y + display.height > dockRect.top - 8
+            ) {
+                return { x: clamped.x, y: Math.max(12, dockRect.top - display.height - 12) };
+            }
+        }
+        return clamped;
     }, [pos, display.width, display.height, chatOpen, viewportReserve, viewport]);
 
     useEffect(() => {

@@ -50,6 +50,7 @@ function readStoredNodeTopToolbarStyle(): NodeTopToolbarStyle {
 export function applyNodeTopToolbarStyleToDom(style: NodeTopToolbarStyle): void {
     if (typeof document === 'undefined') return;
     const root = document.documentElement;
+    if (!root?.dataset) return;
     if (style === 'default') {
         delete root.dataset.nodeTopToolbarStyle;
     } else {

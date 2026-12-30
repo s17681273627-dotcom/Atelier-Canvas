@@ -26,7 +26,20 @@ try {
     const embed = run('powershell.exe', ['-NoProfile', '-Command', '$ErrorActionPreference="Stop"; $mt = Get-ChildItem "${env:ProgramFiles(x86)}/Windows Kits/10/bin/*/x64/mt.exe" | Sort-Object FullName -Descending | Select-Object -First 1 -ExpandProperty FullName; if (!$mt) { throw "Windows SDK mt.exe is required" }; & $mt -nologo -manifest $env:ATELIER_TEST_MANIFEST "-outputresource:$($env:ATELIER_TEST_EXE);#1"; exit $LASTEXITCODE'], { env: { ...process.env, ATELIER_TEST_MANIFEST: manifest, ATELIER_TEST_EXE: executable } });
     if (embed.status !== 0) { status = embed.status ?? 1; break; }
   }
-  if (status === 0) status = run('cargo', ['test', '--manifest-path', 'src-tauri/Cargo.toml', ...args]).status ?? 1;
+  if (status === 0) {
+    // Run the manifest-patched executables directly; invoking `cargo test` again
+    // can re-link over the patched binaries in newer Rust versions and drop ComCtl v6.
+    const sep = args.indexOf('--');
+    const binaryArgs = sep >= 0 ? args.slice(sep + 1) : [];
+    for (const rawExecutable of executables) {
+      const executable = rawExecutable.startsWith('\\\\?\\') ? rawExecutable.slice(4) : rawExecutable;
+      const execResult = run(executable, binaryArgs);
+      if (execResult.status !== 0) {
+        status = execResult.status ?? 1;
+        break;
+      }
+    }
+  }
 } finally {
   fs.unlinkSync(manifest);
   fs.rmdirSync(directory);

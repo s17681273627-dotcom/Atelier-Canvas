@@ -7,6 +7,7 @@ import {
     schedulePrefetchBatchManageModal,
 } from './lazyDeferredUi';
 import { closeHistoryPanel, useIsHistoryOpen } from '../utils/historyPanelOpenStore';
+import { isEditingShortcutTarget } from './keyboard/keyboardEventPolicy';
 import type { HistoryPanelProps } from '../components/panels/HistoryPanel';
 
 type LazyHistoryPanelProps = ComponentProps<typeof LazyHistoryPanel>;
@@ -31,6 +32,19 @@ function HistoryPanelHostComponent(props: HistoryPanelHostProps) {
     }, []);
 
     const handleClose = onClose ?? closeHistoryPanel;
+
+    useEffect(() => {
+        if (!isOpen) return;
+        const onKeyDown = (event: KeyboardEvent) => {
+            if (event.key !== 'Escape' || event.defaultPrevented) return;
+            if (isEditingShortcutTarget(event.target)) return;
+            if (document.querySelector('[aria-modal="true"], dialog[open]')) return;
+            event.preventDefault();
+            handleClose();
+        };
+        window.addEventListener('keydown', onKeyDown);
+        return () => window.removeEventListener('keydown', onKeyDown);
+    }, [isOpen, handleClose]);
 
     return (
         <MountWhen

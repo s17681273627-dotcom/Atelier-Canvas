@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Eraser, MousePointer2 } from 'lucide-react';
 import { DoodleStrokeIcon } from '../UI/DoodleStrokeIcon';
 import { useApplyCanvasLockedUiScale } from '../../hooks/useApplyCanvasLockedUiScale';
@@ -61,6 +61,42 @@ export const DoodleBottomToolbar: React.FC<DoodleBottomToolbarProps> = ({
     useUiLanguage();
     const [colorMenuOpen, setColorMenuOpen] = useState(false);
     const colorMenuRef = useRef<HTMLDivElement>(null);
+    const barRef = useRef<HTMLDivElement>(null);
+    const [safeLayout, setSafeLayout] = useState<{ centerX?: number; bottom: number }>({ bottom: bottomOffset });
+
+    useLayoutEffect(() => {
+        if (!visible) return;
+        const measure = () => {
+            const barEl = barRef.current;
+            const barWidth = barEl?.offsetWidth ?? 360;
+            const viewport = document.querySelector('.app-canvas-viewport') as HTMLElement | null;
+            const vpRect = viewport?.getBoundingClientRect();
+            const vpLeft = vpRect ? vpRect.left : 0;
+            const vpRight = vpRect ? vpRect.right : window.innerWidth;
+            const dockEl = document.querySelector('[data-canvas-bottom-left-dock="true"]') as HTMLElement | null;
+            const dockRect = dockEl?.getBoundingClientRect();
+            const orbEl = document.querySelector('.canvas-ai-orb') as HTMLElement | null;
+            const orbRect = orbEl?.getBoundingClientRect();
+            const minLeft = dockRect && dockRect.width > 1 ? dockRect.right + 12 : vpLeft + 16;
+            const maxRight = orbRect && orbRect.width > 1 ? Math.min(vpRight - 16, orbRect.left - 12) : vpRight - 16;
+            const avail = maxRight - minLeft;
+            if (avail >= barWidth) {
+                const defaultCenter = (vpLeft + vpRight) / 2;
+                const clampedCenter = Math.max(minLeft + barWidth / 2, Math.min(maxRight - barWidth / 2, defaultCenter));
+                setSafeLayout({ centerX: Math.round(clampedCenter), bottom: bottomOffset });
+            } else {
+                const dockClearBottom = dockRect && dockRect.height > 1 ? Math.round(dockRect.height + 24) : bottomOffset;
+                setSafeLayout({ centerX: Math.round((vpLeft + vpRight) / 2), bottom: Math.max(bottomOffset, dockClearBottom) });
+            }
+        };
+        measure();
+        const raf = requestAnimationFrame(measure);
+        window.addEventListener('resize', measure);
+        return () => {
+            cancelAnimationFrame(raf);
+            window.removeEventListener('resize', measure);
+        };
+    }, [visible, bottomOffset, subTool, compact]);
 
     useEffect(() => {
         if (!colorMenuOpen) return;
@@ -106,8 +142,12 @@ export const DoodleBottomToolbar: React.FC<DoodleBottomToolbarProps> = ({
 
     return (
         <div
-            className="fixed left-1/2 -translate-x-1/2 z-[160] pointer-events-auto"
-            style={{ bottom: bottomOffset }}
+            ref={barRef}
+            className="fixed -translate-x-1/2 z-[160] pointer-events-auto"
+            style={{
+                left: safeLayout.centerX != null ? `${safeLayout.centerX}px` : '50%',
+                bottom: safeLayout.bottom,
+            }}
             onMouseDown={e => e.stopPropagation()}
             onClick={e => e.stopPropagation()}
         >

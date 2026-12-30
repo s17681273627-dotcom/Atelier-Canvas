@@ -38,6 +38,7 @@ function readStoredPromptPanelStyle(): PromptPanelStyle {
 export function applyPromptPanelStyleToDom(style: PromptPanelStyle): void {
     if (typeof document === 'undefined') return;
     const root = document.documentElement;
+    if (!root?.dataset) return;
     if (style === 'default') {
         delete root.dataset.promptPanelStyle;
     } else {

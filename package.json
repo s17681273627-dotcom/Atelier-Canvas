@@ -4,7 +4,7 @@
   "author": "桥豆麻衣酱工作室",
   "license": "MIT",
   "private": false,
-  "version": "1.4.0",
+  "version": "1.4.1",
   "repository": {
     "type": "git",
     "url": "https://github.com/zhengxinlan1995-code/Atelier-Canvas.git"
@@ -37,7 +37,6 @@
     "tauri:build:prod": "node scripts/tauri-build-prod.js",
     "tauri:build:mac": "tauri build --target universal-apple-darwin"
   },
-  "main": "electron/main.cjs",
   "dependencies": {
     "@esotericsoftware/spine-webgl": "4.2.120",
     "@fix-webm-duration/fix": "1.0.1",
@@ -77,8 +76,6 @@
     "@vitejs/plugin-react": "^4.3.4",
     "autoprefixer": "^10.4.20",
     "concurrently": "^10.0.3",
-    "electron": "^36.9.5",
-    "electron-builder": "^26.8.1",
     "fake-indexeddb": "^6.2.5",
     "postcss": "^8.4.49",
     "tailwindcss": "^3.4.16",

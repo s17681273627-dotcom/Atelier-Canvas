@@ -119,15 +119,43 @@ export function useFloatingPromptPanelBoundary({
             };
 
             const viewportWidth = window.innerWidth;
+            const container = host.closest('.app-canvas-viewport, #canvas-bg') as HTMLElement | null;
+            const containerRect = container?.getBoundingClientRect();
+            const toolbarEl = document.querySelector('.left-toolbar-dock-side') as HTMLElement | null;
+            const toolbarRect = toolbarEl?.getBoundingClientRect();
+            const minLeft = containerRect ? containerRect.left + VIEWPORT_SIDE_GAP_PX : VIEWPORT_SIDE_GAP_PX;
+            const maxRight = containerRect ? containerRect.right - VIEWPORT_SIDE_GAP_PX : viewportWidth - VIEWPORT_SIDE_GAP_PX;
+            const toolbarRight = toolbarRect && toolbarRect.width > 1 && toolbarRect.right < maxRight - 240
+                ? toolbarRect.right + 12
+                : minLeft;
+            const safeLeft = Math.max(minLeft, toolbarRight);
+            const safeRight = maxRight;
+
             let shiftScreenX = 0;
 
-            const usableWidth = Math.max(0, viewportWidth - VIEWPORT_SIDE_GAP_PX * 2);
+            const usableWidth = Math.max(0, safeRight - safeLeft);
             if (base.width > usableWidth) {
-                shiftScreenX = VIEWPORT_SIDE_GAP_PX - base.left;
-            } else if (base.left < VIEWPORT_SIDE_GAP_PX) {
-                shiftScreenX = VIEWPORT_SIDE_GAP_PX - base.left;
-            } else if (base.right > viewportWidth - VIEWPORT_SIDE_GAP_PX) {
-                shiftScreenX = viewportWidth - VIEWPORT_SIDE_GAP_PX - base.right;
+                shiftScreenX = safeLeft - base.left;
+            } else if (base.left < safeLeft) {
+                shiftScreenX = safeLeft - base.left;
+            } else if (base.right > safeRight) {
+                shiftScreenX = safeRight - base.right;
+            }
+
+            // Avoid colliding with the bottom-left minimap / viewport dock so clicks on model dropdowns aren't swallowed.
+            const bottomLeftDock = document.querySelector('[data-canvas-bottom-left-dock="true"]') as HTMLElement | null;
+            if (bottomLeftDock) {
+                const dockRect = bottomLeftDock.getBoundingClientRect();
+                const verticalOverlap =
+                    dockRect.width > 1 &&
+                    dockRect.height > 1 &&
+                    measured.bottom > dockRect.top - 8 &&
+                    measured.top < dockRect.bottom + 8;
+                const shiftedLeft = base.left + shiftScreenX;
+                const minDockClearLeft = dockRect.right + 12;
+                if (verticalOverlap && shiftedLeft < minDockClearLeft && minDockClearLeft + base.width <= safeRight) {
+                    shiftScreenX = minDockClearLeft - base.left;
+                }
             }
 
             const next: FloatingPromptPanelOffset = {

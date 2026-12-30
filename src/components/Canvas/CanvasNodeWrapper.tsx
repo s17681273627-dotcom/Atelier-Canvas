@@ -1875,8 +1875,10 @@ const CanvasNodeWrapperComponent: React.FC<CanvasNodeWrapperProps> = ({
                 <button
                     type="button"
                     data-node-delete-button
+                    aria-label={tUi("删除节点")}
+                    title={tUi("删除节点")}
                     onClick={(e) => { e.stopPropagation(); onDeleteNode(); }}
-                    className={`p-1 rounded-full shadow border opacity-0 scale-90 hover:scale-100 cursor-pointer ${
+                    className={`p-1 rounded-full shadow border opacity-0 pointer-events-none group-hover:pointer-events-auto focus-visible:pointer-events-auto focus-visible:opacity-100 scale-90 hover:scale-100 cursor-pointer ${
                         isDark
                             ? 'bg-zinc-800 text-zinc-400 hover:text-red-500 hover:bg-zinc-700 border-zinc-700'
                             : 'bg-zinc-100 text-zinc-500 hover:text-red-500 hover:bg-zinc-200 border-zinc-300'

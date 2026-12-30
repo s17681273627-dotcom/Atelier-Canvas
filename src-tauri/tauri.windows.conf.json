@@ -1,0 +1,12 @@
+{
+  "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
+  "bundle": {
+    "targets": ["nsis"],
+    "resources": {
+      "resources/psd-ui": "psd-ui",
+      "../tools/sketch-ui/dist/sketch_ui.exe": "sketch-ui/sketch_ui.exe",
+      "../electron/file-convert-extract.ps1": "electron/file-convert-extract.ps1",
+      "../node_modules/@openai/codex-win32-x64": "node_modules/@openai/codex-win32-x64"
+    }
+  }
+}

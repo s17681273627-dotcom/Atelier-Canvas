@@ -115,6 +115,7 @@ import { useShowGatewayKeyPicker } from '../../hooks/usePlatformGroupTokens';
 import { useDropdownScrollToSelected } from '../../hooks/useDropdownScrollToSelected';
 import { DROPDOWN_OPTION_SELECTED_ATTR } from '../../utils/dropdownScrollToSelected';
 import { CHAT_SIDEBAR_MIN_WIDTH, CHAT_SIDEBAR_DEFAULT_WIDTH, isChatErrorMessage } from '../../hooks/useChat';
+import { resolveEffectiveChatSidebarWidth } from '../../utils/chatPanelOpenStore';
 import { isChatPrefsPopoverMode, type ChatLocalSkillFileEdit, type ChatSessionMode } from '../../types';
 import { yieldToMain } from '../../utils/yieldToMain';
 import {
@@ -3962,19 +3963,31 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
         setSelectionQuoteUi(null);
     }, [currentChatId, closeMessageContextMenu]);
 
+    const [chatViewportWidth, setChatViewportWidth] = useState(() =>
+        typeof window !== 'undefined' ? window.innerWidth : 1920,
+    );
+    useEffect(() => {
+        if (typeof window === 'undefined') return;
+        const onResize = () => setChatViewportWidth(window.innerWidth);
+        window.addEventListener('resize', onResize);
+        return () => window.removeEventListener('resize', onResize);
+    }, []);
+
     const chatPanelPositionStyle = useMemo(() => {
-        const vwCap = typeof window !== 'undefined' ? window.innerWidth * 0.9 : 1e9;
-        const width = Math.max(CHAT_SIDEBAR_MIN_WIDTH, Math.min(vwCap, chatWidth));
+        const vwCap = chatViewportWidth * 0.9;
+        const effectiveMinWidth = resolveEffectiveChatSidebarWidth(CHAT_SIDEBAR_MIN_WIDTH, chatViewportWidth);
+        const targetWidth = resolveEffectiveChatSidebarWidth(chatWidth, chatViewportWidth);
+        const width = Math.max(effectiveMinWidth, Math.min(vwCap, targetWidth));
         return {
             width,
-            minWidth: CHAT_SIDEBAR_MIN_WIDTH,
+            minWidth: effectiveMinWidth,
             top: 0,
             right: 0,
             bottom: 0,
             left: 'auto',
             height: '100dvh',
         };
-    }, [chatWidth]);
+    }, [chatWidth, chatViewportWidth]);
 
     if (!isOpen) return null;
 

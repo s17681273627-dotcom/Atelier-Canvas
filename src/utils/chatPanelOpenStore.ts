@@ -12,6 +12,13 @@ import { noteCanvasWindowResize } from './canvasWindowResize';
 export const CHAT_SIDEBAR_DEFAULT_WIDTH = 720;
 /** 侧栏最小宽度：低于此值底部工具栏易被挤成两行 */
 export const CHAT_SIDEBAR_MIN_WIDTH = 680;
+/** 窄屏（如 1280×800）下为画布与顶栏保留足够宽度的动态上限 */
+export function resolveEffectiveChatSidebarWidth(requestedWidth: number, viewportWidth?: number): number {
+    if (viewportWidth == null || !Number.isFinite(viewportWidth) || viewportWidth >= 1520) {
+        return requestedWidth;
+    }
+    return Math.min(requestedWidth, Math.max(380, Math.floor(viewportWidth * 0.45)));
+}
 
 type Listener = () => void;
 
@@ -56,7 +63,11 @@ export function syncChatSidebarLayoutDom(open: boolean = chatPanelOpen, width: n
     if (typeof document === 'undefined') return;
     const root = document.documentElement;
     chatSidebarWidthPx = width;
-    root.style.setProperty('--sketch-chat-sidebar-width', `${width}px`);
+    const effectiveWidth = resolveEffectiveChatSidebarWidth(
+        width,
+        typeof window !== 'undefined' ? window.innerWidth : undefined,
+    );
+    root.style.setProperty('--sketch-chat-sidebar-width', `${effectiveWidth}px`);
     if (open) {
         root.dataset.chatSidebarOpen = 'true';
         // 侧栏先整体滑入盖住画布右侧，动画结束后画布再让位，避免开合首帧画布跳宽
@@ -79,12 +90,21 @@ export function syncChatSidebarLayoutDom(open: boolean = chatPanelOpen, width: n
     }
 }
 
+if (typeof window !== 'undefined') {
+    window.addEventListener('resize', () => {
+        if (chatPanelOpen) syncChatSidebarLayoutDom(true, chatSidebarWidthPx);
+    });
+}
+
 export function getIsChatOpen(): boolean {
     return chatPanelOpen;
 }
 
 export function getChatSidebarWidthPx(): number {
-    return chatSidebarWidthPx;
+    return resolveEffectiveChatSidebarWidth(
+        chatSidebarWidthPx,
+        typeof window !== 'undefined' ? window.innerWidth : undefined,
+    );
 }
 
 export function setChatSidebarWidthPx(width: number): void {

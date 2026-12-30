@@ -7,6 +7,7 @@ import {
     schedulePrefetchChatPanel,
 } from './lazyDeferredUi';
 import { closeChatPanel, useIsChatOpen } from '../utils/chatPanelOpenStore';
+import { isEditingShortcutTarget } from './keyboard/keyboardEventPolicy';
 import type { ChatPanelProps } from '../components/panels/ChatPanel';
 
 type LazyChatPanelProps = ComponentProps<typeof LazyChatPanel>;
@@ -30,6 +31,21 @@ function ChatPanelHostComponent(props: ChatPanelHostProps) {
     }, []);
 
     const handleClose = onClose ?? closeChatPanel;
+
+    useEffect(() => {
+        if (!isOpen) return;
+        const onKeyDown = (event: KeyboardEvent) => {
+            if (event.key !== 'Escape' || event.defaultPrevented) return;
+            if (isEditingShortcutTarget(event.target)) return;
+            const target = event.target as HTMLElement | null;
+            if (target?.closest?.('.desktop-pet-chat')) return;
+            if (document.querySelector('[aria-modal="true"], dialog[open]')) return;
+            event.preventDefault();
+            handleClose();
+        };
+        window.addEventListener('keydown', onKeyDown);
+        return () => window.removeEventListener('keydown', onKeyDown);
+    }, [isOpen, handleClose]);
 
     return (
         <>
