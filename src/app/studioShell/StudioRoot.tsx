@@ -184,7 +184,7 @@ export function StudioRoot() {
     const [projects, setProjects] = useState<ProjectMeta[]>([]);
     useStudioSystemTray(projects, contentTheme.vars);
     const [projectRevision, setProjectRevision] = useState(0);
-    const [canvasMounted, setCanvasMounted] = useState(view === 'canvas' || view === 'projects' || view === 'generation' || view === 'toolbox' || view === 'inspiration' || view === 'materials' || view === 'photocraft' || view === 'workspace');
+    const [canvasMounted, setCanvasMounted] = useState(view === 'canvas' || view === 'projects' || view === 'generation' || view === 'detail-workflow' || view === 'toolbox' || view === 'inspiration' || view === 'materials' || view === 'photocraft' || view === 'workspace');
     useEffect(() => {
         if (!canvasMounted) return;
         let disposed = false;
@@ -321,7 +321,7 @@ export function StudioRoot() {
     }, []);
 
     useEffect(() => {
-        if (settingsOpen || view === 'canvas' || view === 'projects' || view === 'generation' || view === 'toolbox' || view === 'inspiration' || view === 'materials' || view === 'photocraft' || view === 'workspace') setCanvasMounted(true);
+        if (settingsOpen || view === 'canvas' || view === 'projects' || view === 'generation' || view === 'detail-workflow' || view === 'toolbox' || view === 'inspiration' || view === 'materials' || view === 'photocraft' || view === 'workspace') setCanvasMounted(true);
         if (view !== 'canvas') closeChatPanel();
     }, [view, settingsOpen]);
 
@@ -441,6 +441,7 @@ export function StudioRoot() {
                     <div className="studio-page studio-page--materials" id="studio-materials-host" hidden={view !== 'materials'} />
                     <div className="studio-page" id="studio-photocraft-host" hidden={view !== 'photocraft'} />
                     <div className="studio-page studio-page--workspace" id="studio-workspace-host" hidden={view !== 'workspace'} />
+                    <div className="studio-page studio-page--detail-workflow" id="studio-detail-workflow-host" hidden={view !== 'detail-workflow'} />
                     {canvasMounted ? (
                         <div className="studio-page studio-page--canvas" hidden={view !== 'canvas'}>
                             <div className="studio-canvas-host">

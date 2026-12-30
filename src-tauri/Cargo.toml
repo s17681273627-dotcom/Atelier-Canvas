@@ -1,6 +1,6 @@
 [package]
 name = "app"
-version = "1.4.1"
+version = "1.5.0"
 description = "Atelier Canvas — AI-powered infinite canvas creative desktop studio"
 authors = ["桥豆麻衣酱工作室"]
 license = "MIT"

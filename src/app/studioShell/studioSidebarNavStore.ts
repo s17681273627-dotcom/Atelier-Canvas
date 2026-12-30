@@ -6,6 +6,7 @@ export type StudioNavId =
     | 'projects'
     | 'canvas'
     | 'generation'
+    | 'detail-workflow'
     | 'toolbox'
     | 'bots'
     | 'photocraft'
@@ -29,6 +30,7 @@ export const STUDIO_NAV_ITEMS: readonly StudioNavItemMeta[] = [
     { id: 'projects', label: '项目库', group: 'core', desc: '全部项目与画布' },
     { id: 'canvas', label: '画布', group: 'core', desc: '节点式创作画布' },
     { id: 'generation', label: '言绘', group: 'tools', desc: '图片、视频与音频' },
+    { id: 'detail-workflow', label: '详情页工坊', group: 'tools', desc: '表格拆屏、设定卡锁机与整套出图' },
     { id: 'toolbox', label: '工具', group: 'tools', desc: '插件、连接器与灵感' },
     { id: 'bots', label: 'Bot', group: 'tools', desc: '助手与群聊工作流' },
     { id: 'photocraft', label: '图片编辑', group: 'tools', desc: '图层与修图工作台' },

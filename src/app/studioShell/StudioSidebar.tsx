@@ -150,6 +150,17 @@ function PhotoCraftNavIcon({ size = 16 }: { size?: number }) {
     );
 }
 
+function DetailWorkflowNavIcon({ size = 16, strokeWidth = 1.65 }: { size?: number; strokeWidth?: number }) {
+    return (
+        <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <rect x="4" y="2.5" width="16" height="19" rx="2.2" fill="none" />
+            <line x1="7.5" y1="7" x2="16.5" y2="7" />
+            <rect x="7.5" y="10" width="9" height="5" rx="1" fill="none" />
+            <line x1="7.5" y1="18" x2="13.5" y2="18" />
+        </svg>
+    );
+}
+
 function renderNavIcon(id: StudioNavId, size = 18): ReactNode {
     const strokeWidth = 1.65;
     switch (id) {
@@ -157,6 +168,7 @@ function renderNavIcon(id: StudioNavId, size = 18): ReactNode {
         case 'projects': return <FolderNavIcon size={size} strokeWidth={strokeWidth} />;
         case 'canvas': return <CanvasGridNavIcon size={size} strokeWidth={strokeWidth} />;
         case 'generation': return <PenLineNavIcon size={size} strokeWidth={strokeWidth} />;
+        case 'detail-workflow': return <DetailWorkflowNavIcon size={size} strokeWidth={strokeWidth} />;
         case 'toolbox': return <WrenchNavIcon size={size} strokeWidth={strokeWidth} />;
         case 'bots': return <BotNavIcon size={size} strokeWidth={strokeWidth} />;
         case 'photocraft': return <PhotoCraftNavIcon size={size} />;
@@ -170,6 +182,7 @@ function navigateStudioNav(id: StudioNavId): void {
     else if (id === 'projects') goStudioProjects();
     else if (id === 'toolbox') openStudioToolboxHome();
     else if (id === 'generation') setStudioView('generation');
+    else if (id === 'detail-workflow') setStudioView('detail-workflow');
     else if (id === 'materials') setStudioView('materials');
     else if (id === 'bots') setStudioView('bots');
     else if (id === 'photocraft') setStudioView('photocraft');

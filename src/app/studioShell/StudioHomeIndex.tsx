@@ -26,7 +26,7 @@ function formatCompactAge(timestamp: number): string {
 
 function openStudioToolNav(id: StudioNavId): void {
     if (id === 'toolbox') openStudioToolboxHome();
-    else if (id === 'generation' || id === 'bots' || id === 'photocraft' || id === 'workspace' || id === 'materials') {
+    else if (id === 'generation' || id === 'detail-workflow' || id === 'bots' || id === 'photocraft' || id === 'workspace' || id === 'materials') {
         setStudioView(id);
     }
 }

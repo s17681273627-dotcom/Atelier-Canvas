@@ -3,7 +3,7 @@ import { useSyncExternalStore } from 'react';
 import { setWorkspaceSurface } from '../workspaceBrowser/workspaceSurfaceStore';
 import { createStudioWorkspaceWithCanvas } from './studioProjectTreeStore';
 
-export type StudioView = 'home' | 'projects' | 'canvas' | 'toolbox' | 'generation' | 'materials' | 'photocraft' | 'workspace' | 'bots' | 'plugins' | 'connectors' | 'inspiration' | 'profile' | 'memory';
+export type StudioView = 'home' | 'projects' | 'canvas' | 'toolbox' | 'generation' | 'detail-workflow' | 'materials' | 'photocraft' | 'workspace' | 'bots' | 'plugins' | 'connectors' | 'inspiration' | 'profile' | 'memory';
 
 export type StudioIntent =
     | { type: 'none' }
@@ -28,7 +28,7 @@ type Listener = () => void;
 function readView(): StudioView {
     try {
         const raw = sessionStorage.getItem(VIEW_KEY);
-        if (raw === 'home' || raw === 'projects' || raw === 'canvas' || raw === 'toolbox' || raw === 'generation' || raw === 'materials' || raw === 'photocraft' || raw === 'workspace' || raw === 'bots' || raw === 'plugins' || raw === 'connectors' || raw === 'inspiration' || raw === 'profile' || raw === 'memory') return raw;
+        if (raw === 'home' || raw === 'projects' || raw === 'canvas' || raw === 'toolbox' || raw === 'generation' || raw === 'detail-workflow' || raw === 'materials' || raw === 'photocraft' || raw === 'workspace' || raw === 'bots' || raw === 'plugins' || raw === 'connectors' || raw === 'inspiration' || raw === 'profile' || raw === 'memory') return raw;
     } catch {
         /* ignore */
     }

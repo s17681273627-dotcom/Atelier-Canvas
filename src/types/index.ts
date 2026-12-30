@@ -729,13 +729,20 @@ export interface HistoryItem {
     canvasMode?: 'connected' | 'flat';
     /** 工具箱生成记录的来源，用于各工具的历史筛选。 */
     studioStoryboardCellId?: string;
-    studioTool?: 'sketch-ui-psd' | 'layer-split' | 'image-extract' | 'svg-editor' | 'parallax-poster' | 'blueprint-editor' | 'image-brush' | 'collage-studio' | 'sticker-maker' | 'form-fill' | 'smart-object-edit' | 'sprite-hop' | 'see-through' | 'eight-directions' | 'scene-generation' | 'pixel-character' | 'starter-character' | 'hd2d-character' | 'effect-library' | 'tile-adjust' | 'sprite-sheet-adjust' | 'gif-merge' | 'hd2d-optimize' | 'character-actions' | 'image-matte' | 'pixel-optimize' | 'image-process' | 'layer-composer' | 'spine-lab' | 'video-frames' | 'free-sequence' | 'map-stitch' | 'map-border-expand' | 'terrain-editor' | 'asset-flow' | 'frame-tween' | 'cutout-repair' | 'character-parts' | 'local-edit' | 'dual-alpha' | 'product' | 'relight' | 'instruct' | 'tile' | 'pattern' | 'image-wash' | 'image-upscale' | 'media-download' | 'file-convert' | 'storyboard-image' | 'storyboard-video' | 'interior-design' | 'product-clone' | 'photocraft' | import('../features/commerce/listingSuite').ListingToolId;
+    studioTool?: 'sketch-ui-psd' | 'layer-split' | 'image-extract' | 'svg-editor' | 'parallax-poster' | 'blueprint-editor' | 'image-brush' | 'collage-studio' | 'sticker-maker' | 'form-fill' | 'smart-object-edit' | 'sprite-hop' | 'see-through' | 'eight-directions' | 'scene-generation' | 'pixel-character' | 'starter-character' | 'hd2d-character' | 'effect-library' | 'tile-adjust' | 'sprite-sheet-adjust' | 'gif-merge' | 'hd2d-optimize' | 'character-actions' | 'image-matte' | 'pixel-optimize' | 'image-process' | 'layer-composer' | 'spine-lab' | 'video-frames' | 'free-sequence' | 'map-stitch' | 'map-border-expand' | 'terrain-editor' | 'asset-flow' | 'frame-tween' | 'cutout-repair' | 'character-parts' | 'local-edit' | 'dual-alpha' | 'product' | 'relight' | 'instruct' | 'tile' | 'pattern' | 'image-wash' | 'image-upscale' | 'media-download' | 'file-convert' | 'storyboard-image' | 'storyboard-video' | 'interior-design' | 'product-clone' | 'photocraft' | 'detail-workflow' | import('../features/commerce/listingSuite').ListingToolId;
     /** Local editable PhotoCraft project paired with the flattened history image. */
     photoCraftProjectAssetId?: string;
     /** Authenticated cloud object reference; credentials stay in the shared hosting settings. */
     photoCraftCloudProject?: { key: string; scope: string; sha256: string; size: number };
     commerce?: import('../features/commerce/commerce').CommerceRecipe;
     listingSuite?: import('../features/commerce/listingSuite').ListingRecipe;
+    detailWorkflow?: {
+        projectId: string;
+        screenId: string;
+        screenCode: string;
+        versionId: string;
+        mode: 'full' | 'single-point-edit';
+    };
     interiorDesign?: import('../features/interiorDesign/interiorDesign').InteriorRecipe;
     videoFrames?: import('../features/videoFrames/videoFrames').FrameRecipe;
     freeSequence?: import('../features/freeSequence/freeSequence').SequenceRecipe;
