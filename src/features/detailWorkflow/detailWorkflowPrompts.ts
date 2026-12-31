@@ -150,27 +150,110 @@ ${rawSheetDigest}
     }
   ]
 }
-注意：kind 只能是 "detail" | "main" | "sku"；ratio 只能是 "9:16" | "3:4" | "1:1" | "4:5" | "16:9"；详情屏用 "01".."18"，主图用 "M1".."M7"，SKU 用 "S1".."S8"。`;
+注意：首轮规划请优先聚焦详情页正文屏（kind: "detail"）。只有当表格明确存在单独主图/SKU 规划表时才输出 "main"/"sku"，前端会将其暂存供后续按需扩展，不会混入首轮出图。kind 只能是 "detail" | "main" | "sku"；ratio 只能是 "9:16" | "3:4" | "1:1" | "4:5" | "16:9"；详情屏用 "01".."18"，主图用 "M1".."M7"，SKU 用 "S1".."S8"。`;
+}
+
+export interface AnalyzeRefCardsResult {
+    cards: Array<{ index: number; title: string; anchorNote: string }>;
+    productAnchor?: string;
+}
+
+export interface BatchPromptEntry {
+    prompt: string;
+    cardIndices?: number[];
+}
+
+export function buildAnalyzeRefCardsPrompt(cardCount: number): string {
+    return `你是资深电商家电产品视觉总监。你收到了 ${cardCount} 张自有产品设定卡（按顺序为 卡1..卡${cardCount}）。
+请逐张仔细观察每张设定卡的内容、角度、包含的配件或尺寸/接口/结构信息，输出简洁精准的中文名称和外观硬锁定锚点。
+
+只输出一个合法 JSON 对象，不要输出 Markdown 解释：
+{
+  "cards": [
+    {
+      "index": 1,
+      "title": "不超过 10 个字的中文卡名（如：主机六视图、配件与尺寸卡、接口与屏幕卡）",
+      "anchorNote": "不超过 50 字的关键外观锚点（颜色/材质/开关/接口/包含部件）"
+    }
+  ],
+  "productAnchor": "不超过 160 字的综合真机硬锁定要点"
+}`;
+}
+
+export function parseAnalyzeRefCardsResult(text: string): AnalyzeRefCardsResult {
+    const parsed = parseJsonObjectFromLlm(text);
+    if (!parsed) throw new Error('视觉模型未返回有效的设定卡识别 JSON，请重试或更换支持看图的模型。');
+    const rawCards = Array.isArray(parsed.cards) ? parsed.cards : [];
+    const cards = rawCards
+        .filter((item): item is Record<string, unknown> => Boolean(item && typeof item === 'object'))
+        .map((item, idx) => ({
+            index: typeof item.index === 'number' && item.index >= 1 ? Math.floor(item.index) : idx + 1,
+            title: typeof item.title === 'string' && item.title.trim() ? item.title.trim().slice(0, 20) : `设定卡${idx + 1}`,
+            anchorNote: typeof item.anchorNote === 'string' ? item.anchorNote.trim().slice(0, 120) : '',
+        }));
+    return {
+        cards,
+        productAnchor: typeof parsed.productAnchor === 'string' ? parsed.productAnchor.trim() : undefined,
+    };
+}
+
+/** 无视觉模型时根据屏序标题关键词做启发式多卡匹配，避免每屏都只挂 图1。 */
+export function suggestHeuristicCardIds(project: DetailWorkflowProject, screen: DetailScreenItem): string[] {
+    if (!project.cards.length) return [];
+    if (project.cards.length === 1) return [project.cards[0].id];
+    const text = `${screen.title} ${screen.copyText}`;
+    if (/全家福|套装|配件|sku|SKU|标配|升级|清单|多场景|对比|核心优势|概览|总览|接口|连接|自吸|双水源|水桶/.test(text)) {
+        return project.cards.slice(0, Math.min(4, project.cards.length)).map((c) => c.id);
+    }
+    const matched = project.cards.filter((card) => {
+        const keywords = `${card.title} ${card.anchorNote}`;
+        if (/配件|枪|管|滤|水|套装|尺寸/.test(text) && /配件|枪|管|滤|尺寸|组件/.test(keywords)) return true;
+        if (/泵|电机|主板|芯片|屏幕|数显|剖面|接口/.test(text) && /泵|电机|主板|芯片|屏|剖面|接口|背/.test(keywords)) return true;
+        return false;
+    }).map((c) => c.id);
+    if (matched.length >= 2) return matched;
+    if (matched.length === 1 && matched[0] !== project.cards[0].id) {
+        return [project.cards[0].id, matched[0]];
+    }
+    return screen.cardIds.length ? screen.cardIds : [project.cards[0].id];
 }
 
 export function buildBatchInitialPromptsInstruction(
     project: DetailWorkflowProject,
     targetScreens: DetailScreenItem[],
+    withCardImages = false,
 ): string {
+    const masterCardsBlock = project.cards.length
+        ? project.cards
+            .map((card, idx) => `卡${idx + 1}：${card.title}${card.anchorNote ? `（锁定：${card.anchorNote}）` : ''}`)
+            .join('\n')
+        : '（项目尚未上传设定卡）';
+
     const screenSpecs = targetScreens.map((screen) => {
         const cards = resolveScreenCards(project, screen);
+        const currentHint = cards.length
+            ? cards.map((card) => `卡${project.cards.findIndex((c) => c.id === card.id) + 1}(${card.title})`).join('、')
+            : '（未指定，请从总表中合理挑选）';
         return [
             `---`,
             `screenId: ${screen.id}`,
             `屏序与主题: ${screen.code} | ${screen.title}（类型: ${screen.kind}, 画幅: ${screen.ratio}）`,
-            `本屏可用设定卡（只能引用这里列出的 图N 编号，严禁引用未列出的图号）:`,
-            describeScreenRefTable(cards, screen.extraRefs.length),
+            `当前参考卡提示: ${currentHint}${screen.extraRefs.length ? `（另含 ${screen.extraRefs.length} 张本屏补图）` : ''}`,
             `文案/卖点: ${screen.copyText.trim() || '（无特定文案，围绕标题精炼撰写）'}`,
             `后期留白要求: ${screen.leaveBlankNote.trim() || '（无）'}`,
         ].join('\n');
     }).join('\n');
 
-    return `你是资深电商详情页商业摄影与 AI 生图提示词专家。请严格遵循 7 段式高保真骨架，为下方每一屏生成可直接用于生图的**完整纯中文提示词**。
+    return `你是资深电商详情页商业摄影与 AI 生图提示词专家。请严格遵循 7 段式高保真骨架，为下方每一屏**先智能挑选该屏最合适的设定卡组合与顺序**，再生成可直接用于生图的**完整纯中文提示词**。
+
+【项目全部设定卡总表（1-based 编号）】
+${withCardImages ? '你收到的图片按上传顺序依次对应以下 卡1..卡N：\n' : ''}${masterCardsBlock}
+
+【智能配卡铁律（极其重要）】
+- 不要机械地每屏都只填 [1]！请根据每一屏的实际画面内容决定需要哪几张卡及前后顺序（例如：需要主机外观+配件/尺寸/接口/双水源/全家福的屏，务必同时选多张，如 [1, 2] 或 [2, 1]）。
+- cardIndices 中的编号是上面总表的 1-based 序号（如 [1, 2] 表示该屏先上传卡1、再上传卡2）。
+- 提示词正文中 \`图1\`、\`图2\`… **严格按该屏 cardIndices 的排列顺序重新编号对应**（例如 cardIndices 为 [1, 2] 时正文必须准确引用 图1 和 图2；若 cardIndices 为 [2] 时正文只用 图1 指代卡2）。严禁引用超出 cardIndices 长度的图号。
+${project.cards.length === 0 ? '- 当前项目暂无设定卡，cardIndices 请返回 []，正文不要虚构 图1/图2。' : ''}
 
 【全局美学系统】
 ${describeStyleBlock(project)}
@@ -184,7 +267,7 @@ ${project.physicsRedlines.trim() || '正面视角背面接口被遮挡不可见�
 【7 段式必含骨架（每一屏提示词都要自然完整覆盖，纯中文）】
 1. 画幅与美学定调（明确比例、商业质感、禁止参考图白框与角标文字带入）
 2. 镜头机位与主体占比（焦段、俯仰角、主机占比与景深）
-3. 绝对主体硬锁定（只引用本屏实际绑定的 图1/图2.. 编号）
+3. 绝对主体硬锁定（严格按该屏 cardIndices 对应引用 图1/图2..）
 4. 物理因果与空间遮挡逻辑（接口遮挡、开关工作态、手指握扳机才出水等）
 5. 场景、人物与光影氛围（统一场地材质与光线方向）
 6. 文字排版或后期留白区（精确文案层级与字重对比，留白要求显式写出面积和位置）
@@ -199,6 +282,7 @@ ${screenSpecs}
   "items": [
     {
       "screenId": "对应上面传入的 screenId",
+      "cardIndices": [1, 2],
       "prompt": "完整可直接复制生图的 7 段式纯中文提示词"
     }
   ]
@@ -378,15 +462,23 @@ export function parseRewritePromptResult(text: string): RewritePromptResult {
     return { prompt: clean, changeSummary: 'AI 重写优化' };
 }
 
-export function parseBatchPromptsResult(text: string): Map<string, string> {
+export function parseBatchPromptsResult(text: string): Map<string, BatchPromptEntry> {
     const parsed = parseJsonObjectFromLlm(text);
-    const map = new Map<string, string>();
+    const map = new Map<string, BatchPromptEntry>();
     const items = parsed && Array.isArray(parsed.items) ? parsed.items : [];
     for (const entry of items) {
         if (!entry || typeof entry !== 'object') continue;
         const record = entry as Record<string, unknown>;
         if (typeof record.screenId === 'string' && typeof record.prompt === 'string' && record.prompt.trim()) {
-            map.set(record.screenId, record.prompt.trim());
+            const cardIndices = Array.isArray(record.cardIndices)
+                ? record.cardIndices
+                    .map((n) => Math.floor(Number(n)))
+                    .filter((n) => Number.isFinite(n) && n >= 1)
+                : undefined;
+            map.set(record.screenId, {
+                prompt: record.prompt.trim(),
+                cardIndices: cardIndices && cardIndices.length ? cardIndices : undefined,
+            });
         }
     }
     return map;

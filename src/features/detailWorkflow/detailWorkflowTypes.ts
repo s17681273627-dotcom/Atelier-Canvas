@@ -87,6 +87,10 @@ export interface DetailWorkflowProject {
     competitorRefs: DetailCompetitorRef[];
     auditSummary: string;
     screens: DetailScreenItem[];
+    /** 主图与 SKU 默认不参与首轮规划，按需扩展后再加入 screens。 */
+    enabledStages?: { main: boolean; sku: boolean };
+    stagedMainScreens?: DetailScreenItem[];
+    stagedSkuScreens?: DetailScreenItem[];
     createdAt: number;
     updatedAt: number;
 }

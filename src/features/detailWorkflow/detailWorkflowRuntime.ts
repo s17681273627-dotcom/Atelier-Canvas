@@ -17,14 +17,18 @@ import { VisionOutputLimitError, requestCommerceVision } from '../commerce/comme
 import { storeCommerceResult } from '../commerce/commerceRuntime';
 import { interiorMediaUrl } from '../interiorDesign/interiorDesignRuntime';
 import {
+    buildAnalyzeRefCardsPrompt,
     buildBatchInitialPromptsInstruction,
     buildDiagnoseAndRewritePrompt,
     buildSinglePointEditPrompt,
     buildSingleRewritePrompt,
     buildStage1AuditPrompt,
+    parseAnalyzeRefCardsResult,
     parseBatchPromptsResult,
     parseRewritePromptResult,
     parseStage1AuditResult,
+    type AnalyzeRefCardsResult,
+    type BatchPromptEntry,
     type RewritePromptResult,
     type Stage1AuditResult,
 } from './detailWorkflowPrompts';
@@ -105,12 +109,68 @@ export async function runStage1AuditWithAi(
     return parseStage1AuditResult(text);
 }
 
+/**
+ * 统一解析历史成图的可读 URL：桌面端非 OSS 模式优先走 _assetId 读取本地缓存，
+ * 避免 history.url 在重启或切换缓存后失效导致无法预览/诊断/单点精修。
+ */
+export async function resolveHistoryItemImageUrl(
+    item: HistoryItem,
+    io: DetailWorkflowIO = defaultDetailWorkflowIO,
+): Promise<string> {
+    if (!item._globalOssUrlOnly && item._assetId) {
+        try {
+            const localUrl = await io.resolveMedia({
+                name: item.id,
+                width: item.width || 0,
+                height: item.height || 0,
+                url: '',
+                assetId: item._assetId,
+            });
+            if (localUrl) return localUrl;
+        } catch {
+            /* 本地缓存不可用时继续尝试远端或直链字段 */
+        }
+    }
+    const fallback = item._ossRemoteUrl || item.originalUrl || item.url || '';
+    if (!fallback) {
+        throw new Error('未能读取该成图文件，请确认本地缓存目录或 OSS 连接正常。');
+    }
+    return fallback;
+}
+
+/** 调用视觉模型批量识别设定卡名称、外观锚点与综合真机硬锁定摘要。 */
+export async function analyzeRefCardsWithAi(
+    project: DetailWorkflowProject,
+    chatConfig: ApiConfig,
+    signal?: AbortSignal,
+    io: DetailWorkflowIO = defaultDetailWorkflowIO,
+): Promise<AnalyzeRefCardsResult> {
+    if (!project.cards.length) {
+        throw new Error('请先上传至少 1 张设定卡，再执行 AI 自动识别。');
+    }
+    const resolved = resolveDetailWorkflowConfigUrl(chatConfig);
+    if (resolved.chatCapabilities?.images === false) {
+        throw new Error('当前分析模型不支持图片输入，请在顶部切换支持看图的视觉模型。');
+    }
+    const targetCards = project.cards.slice(0, 6);
+    const urls = await Promise.all(targetCards.map((card) => io.resolveMedia(card.media)));
+    const text = await io.callVision(
+        buildAnalyzeRefCardsPrompt(targetCards.length),
+        urls,
+        resolved,
+        project.chatPlatformGroup,
+        signal,
+        { maxTokens: 3000, jsonOutput: true, imageDetail: 'high' },
+    );
+    return parseAnalyzeRefCardsResult(text);
+}
+
 export async function generateBatchInitialPromptsWithAi(options: {
     project: DetailWorkflowProject;
     screens: DetailScreenItem[];
     chatConfig: ApiConfig;
     onProgress?: (done: number, total: number, batchLabel: string) => void;
-    onBatchResult: (results: Map<string, string>) => void;
+    onBatchResult: (results: Map<string, BatchPromptEntry>) => void;
     signal?: AbortSignal;
     io?: DetailWorkflowIO;
 }): Promise<{ succeeded: number; failedIds: string[] }> {
@@ -121,15 +181,29 @@ export async function generateBatchInitialPromptsWithAi(options: {
     let done = 0;
     const failedIds: string[] = [];
 
-    const runChunk = async (chunk: DetailScreenItem[]): Promise<void> => {
+    // 若当前分析模型支持看图，则随批量写词把设定卡总表一并传给模型，让 AI 按屏智能挑卡。
+    let cardUrls: string[] = [];
+    if (options.project.cards.length > 0 && resolved.chatCapabilities?.images !== false) {
+        try {
+            cardUrls = await Promise.all(options.project.cards.slice(0, 6).map((c) => io.resolveMedia(c.media)));
+        } catch {
+            cardUrls = [];
+        }
+    }
+
+    const runChunk = async (chunk: DetailScreenItem[], allowImages = cardUrls.length > 0): Promise<void> => {
         options.signal?.throwIfAborted();
         options.onProgress?.(done, total, `正在编写 ${chunk.map((s) => s.code).join('、')} 屏初版提示词…`);
-        const prompt = buildBatchInitialPromptsInstruction(options.project, chunk);
+        const prompt = buildBatchInitialPromptsInstruction(options.project, chunk, allowImages && cardUrls.length > 0);
         try {
-            const text = await io.callVision(prompt, [], resolved, options.project.chatPlatformGroup, options.signal, {
-                maxTokens: 8000,
-                jsonOutput: true,
-            });
+            const text = await io.callVision(
+                prompt,
+                allowImages ? cardUrls : [],
+                resolved,
+                options.project.chatPlatformGroup,
+                options.signal,
+                { maxTokens: 8000, jsonOutput: true },
+            );
             const map = parseBatchPromptsResult(text);
             if (map.size > 0) {
                 options.onBatchResult(map);
@@ -138,17 +212,22 @@ export async function generateBatchInitialPromptsWithAi(options: {
             const missing = chunk.filter((s) => !map.has(s.id));
             if (missing.length > 0 && chunk.length > 1) {
                 for (const single of missing) {
-                    await runChunk([single]);
+                    await runChunk([single], allowImages);
                 }
             } else if (missing.length > 0) {
                 failedIds.push(...missing.map((s) => s.id));
             }
         } catch (error) {
             if (error instanceof Error && error.name === 'AbortError') throw error;
+            if (allowImages && /image|vision|multimodal|unsupported|400|415|图片/i.test(String(error))) {
+                // 部分纯文本模型未标记 chatCapabilities.images=false，自动降级为纯文字重试一次。
+                await runChunk(chunk, false);
+                return;
+            }
             if (error instanceof VisionOutputLimitError && chunk.length > 1) {
                 const half = Math.ceil(chunk.length / 2);
-                await runChunk(chunk.slice(0, half));
-                await runChunk(chunk.slice(half));
+                await runChunk(chunk.slice(0, half), allowImages);
+                await runChunk(chunk.slice(half), allowImages);
                 return;
             }
             failedIds.push(...chunk.map((s) => s.id));
@@ -242,14 +321,14 @@ export async function buildScreenRenderPayload(options: {
         throw new Error(`第 ${screen.code} 屏提示词为空，请先生成或填写提示词。`);
     }
 
-    // 单点局部精修：将目标成图锁定为 图1（lead），设定卡顺延为 图2..图N。
+    // 单点局部精修：将目标成图锁定为 图1（lead），设定卡顺延为 图2..图N（优先经 _assetId 读取本地原图）。
     if (version.mode === 'single-point-edit') {
         const baseId = version.baseHistoryId || options.selectedBaseHistoryId || screen.approvedHistoryId;
         const baseItem = baseId ? historyById.get(baseId) : undefined;
-        const baseUrl = baseItem?.originalUrl || baseItem?.url;
-        if (!baseUrl) {
+        if (!baseItem) {
             throw new Error(`第 ${screen.code} 屏处于单点精修模式，请先选择一张底图。`);
         }
+        const baseUrl = await resolveHistoryItemImageUrl(baseItem, io);
         const mapLines = [
             '图片1（图1）是本次需要局部精修的原成图底图',
             ...cards.map((card, idx) => `图片${idx + 2}（图${idx + 2}）是设定卡「${card.title}」`),

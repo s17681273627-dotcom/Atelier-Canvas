@@ -4,7 +4,9 @@ import type { HistoryItem } from '../../types';
 import {
     buildCanvasSendHistoryItems,
     buildScreenRenderPayload,
+    generateBatchInitialPromptsWithAi,
     resolveEffectiveScreenChannel,
+    resolveHistoryItemImageUrl,
     runDetailWorkflowQueue,
     type DetailWorkflowIO,
 } from './detailWorkflowRuntime';
@@ -183,5 +185,51 @@ describe('detailWorkflowRuntime', () => {
         expect(sent).toHaveLength(1);
         expect(sent[0].prompt).toContain('01屏·首屏主视觉 KV [9:16 | 图1 | V1]');
         expect(sent[0].prompt).toContain('第一屏完整词');
+    });
+
+    it('resolves local _assetId image URL when history.url is empty for Tauri desktop mode', async () => {
+        const io = makeIO();
+        const localItem = {
+            id: 'local-1',
+            type: 'image',
+            url: '',
+            _assetId: 'asset-xyz',
+            _globalOssUrlOnly: false,
+            status: 'completed',
+            modelName: 'm',
+        } as HistoryItem;
+        const url = await resolveHistoryItemImageUrl(localItem, io);
+        expect(url).toBe('resolved://local-1');
+        expect(io.resolveMedia).toHaveBeenCalledWith(expect.objectContaining({ assetId: 'asset-xyz' }));
+    });
+
+    it('passes all reference card images to vision LLM during batch prompt generation and receives cardIndices', async () => {
+        const project = createDetailWorkflowProject({ name: '洗车机' });
+        project.cards = [
+            { id: 'c1', title: '主机六视图', anchorNote: '', media: { name: '1.png', width: 10, height: 10, url: 'u1' } },
+            { id: 'c2', title: '配件与尺寸', anchorNote: '', media: { name: '2.png', width: 10, height: 10, url: 'u2' } },
+        ];
+        const screen = project.screens[0];
+        const io = makeIO();
+        io.callVision = vi.fn(async () => JSON.stringify({
+            items: [{ screenId: screen.id, cardIndices: [1, 2], prompt: '双卡联排提示词' }],
+        }));
+        const received: Array<Map<string, { prompt: string; cardIndices?: number[] }>> = [];
+        await generateBatchInitialPromptsWithAi({
+            project,
+            screens: [screen],
+            chatConfig: { ...makeModel('gpt-4o-vision'), type: 'Chat', chatCapabilities: { images: true } } as ApiConfig,
+            onBatchResult: (map) => received.push(map),
+            io,
+        });
+        expect(io.callVision).toHaveBeenCalledWith(
+            expect.stringContaining('cardIndices'),
+            ['resolved://1.png', 'resolved://2.png'],
+            expect.anything(),
+            expect.anything(),
+            undefined,
+            expect.anything(),
+        );
+        expect(received[0].get(screen.id)).toEqual({ prompt: '双卡联排提示词', cardIndices: [1, 2] });
     });
 });

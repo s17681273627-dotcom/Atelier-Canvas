@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+    activateProjectStage,
     addPromptVersion,
     createDetailWorkflowProject,
     duplicateDetailWorkflowProject,
@@ -9,19 +10,67 @@ import {
     moveScreenOrder,
     parseDetailWorkflowState,
     reorderScreenCard,
+    resolveCardIndicesToIds,
+    sanitizeCardTitle,
     switchPromptVersion,
     toggleScreenCard,
     updateActivePromptText,
 } from './detailWorkflowStore';
 
 describe('detailWorkflowStore', () => {
-    it('builds default home appliance template and keeps safe state on corrupt input', () => {
+    it('builds default home appliance template with detail screens only (no main/sku in first pass)', () => {
         const state = parseDetailWorkflowState(null);
         expect(state.projects).toHaveLength(1);
-        expect(state.projects[0].screens.length).toBe(24);
-        expect(state.projects[0].screens.filter((s) => s.kind === 'detail')).toHaveLength(16);
-        expect(state.projects[0].screens.filter((s) => s.kind === 'main')).toHaveLength(5);
-        expect(state.projects[0].screens.filter((s) => s.kind === 'sku')).toHaveLength(3);
+        expect(state.projects[0].screens.length).toBe(16);
+        expect(state.projects[0].screens.every((s) => s.kind === 'detail')).toBe(true);
+        expect(state.projects[0].enabledStages).toEqual({ main: false, sku: false });
+    });
+
+    it('extends main and sku stages on demand and adopts staged screens first', () => {
+        let project = createDetailWorkflowProject({ name: '夏新洗车机' });
+        project.cards = [
+            { id: 'c1', title: '主机', anchorNote: '', media: { name: '1.png', width: 10, height: 10, url: 'u1' } },
+        ];
+        project = activateProjectStage(project, 'main');
+        expect(project.enabledStages?.main).toBe(true);
+        expect(project.screens.filter((s) => s.kind === 'main')).toHaveLength(5);
+
+        project.stagedSkuScreens = [
+            { ...project.screens[0], id: 'sku-custom', code: 'S1', kind: 'sku', title: '表格定制SKU', ratio: '1:1', cardIds: [] },
+        ];
+        project = activateProjectStage(project, 'sku');
+        expect(project.enabledStages?.sku).toBe(true);
+        expect(project.screens.filter((s) => s.kind === 'sku').map((s) => s.title)).toEqual(['表格定制SKU']);
+        expect(project.stagedSkuScreens).toEqual([]);
+    });
+
+    it('keeps backward compatibility with v1.5.0 saved projects containing main/sku screens', () => {
+        const legacy = {
+            activeProjectId: 'p1',
+            projects: [{
+                id: 'p1',
+                name: '旧项目',
+                screens: [
+                    { id: 's1', code: '01', kind: 'detail', title: '首屏', ratio: '9:16', cardIds: [], extraRefs: [], versions: [], activeVersionId: '', status: 'idle', historyIds: [] },
+                    { id: 'm1', code: 'M1', kind: 'main', title: '主图1', ratio: '1:1', cardIds: [], extraRefs: [], versions: [], activeVersionId: '', status: 'idle', historyIds: [] },
+                ],
+            }],
+        };
+        const parsed = parseDetailWorkflowState(legacy);
+        expect(parsed.projects[0].enabledStages).toEqual({ main: true, sku: false });
+    });
+
+    it('sanitizes generic image filenames and resolves 1-based cardIndices safely', () => {
+        expect(sanitizeCardTitle('image.png', 2)).toBe('设定卡2');
+        expect(sanitizeCardTitle('clipboard_1.jpg', 3)).toBe('设定卡3');
+        expect(sanitizeCardTitle('主机六视图.png', 1)).toBe('主机六视图');
+
+        const cards = [
+            { id: 'c1', title: '主机', anchorNote: '', media: { name: '1.png', width: 10, height: 10, url: 'u1' } },
+            { id: 'c2', title: '配件', anchorNote: '', media: { name: '2.png', width: 10, height: 10, url: 'u2' } },
+        ];
+        expect(resolveCardIndicesToIds(cards, [2, 1, 2, 99], ['c1'])).toEqual(['c2', 'c1']);
+        expect(resolveCardIndicesToIds(cards, undefined, ['c2'])).toEqual(['c2']);
     });
 
     it('duplicates project without inheriting running history or retryBlocked lock', () => {

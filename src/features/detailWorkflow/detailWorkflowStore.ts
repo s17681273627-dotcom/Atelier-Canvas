@@ -160,7 +160,7 @@ export function createTemplateScreens(template: DetailTemplateKind, defaultCardI
             createScreenItem({ code: '10', kind: 'detail', title: '售后保障与收尾', copyText: '质保服务、发货与放心购背书', leaveBlankNote: '检测证书框保持干净留白', ratio: '9:16', cardIds: pick(0) }),
         ];
     }
-    // 默认：家电电商 16 屏详情 + 5 张 1:1 主图 + 3 张 SKU 规格图
+    // 默认首轮仅规划 16 屏详情页正文；主图与 SKU 不参与首轮规划，按需扩展后再加入。
     return [
         createScreenItem({ code: '01', kind: 'detail', title: '首屏主视觉 KV', copyText: '品类名 + 核心卖点大字 + 旗舰定位短句', leaveBlankNote: '左上预留干净留白供 PS 精排标题/Logo', ratio: '9:16', cardIds: pick(0, 1) }),
         createScreenItem({ code: '02', kind: 'detail', title: '四大核心升级概览', copyText: 'Bento 拼版总览 4 个核心升级卖点', ratio: '9:16', cardIds: pick(0, 1, 2) }),
@@ -178,15 +178,92 @@ export function createTemplateScreens(template: DetailTemplateKind, defaultCardI
         createScreenItem({ code: '14', kind: 'detail', title: '细节精工特写合集', copyText: '铭牌、开关、防滑筋条、螺栓工艺微距', ratio: '9:16', cardIds: pick(0, 1, 3) }),
         createScreenItem({ code: '15', kind: 'detail', title: '包装与配件全家福', copyText: '整机与全部标配/升级配件棚拍陈列', ratio: '9:16', cardIds: pick(0, 2, 3) }),
         createScreenItem({ code: '16', kind: 'detail', title: '参数规格与售后保障', copyText: '规格参数表 + 质保售后承诺', leaveBlankNote: '待贴检测报告框与未核实参数栏留白', ratio: '9:16', cardIds: pick(0) }),
+    ];
+}
+
+export function createMainExtensionScreens(defaultCardIds: string[] = []): DetailScreenItem[] {
+    const pick = (...indices: number[]) =>
+        indices.map((i) => defaultCardIds[i]).filter((id): id is string => Boolean(id));
+    return [
         createScreenItem({ code: 'M1', kind: 'main', title: '主图1 · 爆款首图', copyText: '主体占画面 60%+，左/右精简核心卖点', leaveBlankNote: '顶部预留品牌 Logo 位与角标位', ratio: '1:1', cardIds: pick(0, 2) }),
         createScreenItem({ code: 'M2', kind: 'main', title: '主图2 · 核心性能卖点', copyText: '实景作业高能瞬间 + 核心数字背书', ratio: '1:1', cardIds: pick(0, 2) }),
         createScreenItem({ code: 'M3', kind: 'main', title: '主图3 · 核心拆解背书', copyText: '无影棚精密内部结构 + 硬核用料', ratio: '1:1', cardIds: pick(1, 3) }),
         createScreenItem({ code: 'M4', kind: 'main', title: '主图4 · 多场景覆盖', copyText: '三大常见场景直观对比', ratio: '1:1', cardIds: pick(0, 2) }),
         createScreenItem({ code: 'M5', kind: 'main', title: '主图5 · 套装与服务', copyText: '整机全家福 + 质保/发货服务背书条', ratio: '1:1', cardIds: pick(0, 2, 3) }),
+    ];
+}
+
+export function createSkuExtensionScreens(defaultCardIds: string[] = []): DetailScreenItem[] {
+    const pick = (...indices: number[]) =>
+        indices.map((i) => defaultCardIds[i]).filter((id): id is string => Boolean(id));
+    return [
         createScreenItem({ code: 'S1', kind: 'sku', title: 'SKU1 · 标配款', copyText: '亮净棚拍底座 + 标配主机与基础配件清单', ratio: '1:1', cardIds: pick(0, 2) }),
         createScreenItem({ code: 'S2', kind: 'sku', title: 'SKU2 · 升级款', copyText: '统一比例底座 + 主机与升级配件清单', ratio: '1:1', cardIds: pick(0, 2, 3) }),
         createScreenItem({ code: 'S3', kind: 'sku', title: 'SKU3 · 旗舰套装', copyText: '统一比例底座 + 完整配件与包装箱示意', ratio: '1:1', cardIds: pick(0, 2, 3) }),
     ];
+}
+
+/** 按需启用主图或 SKU 扩展阶段；优先接管导入表格时暂存的规划，否则使用标准模板。 */
+export function activateProjectStage(project: DetailWorkflowProject, stage: 'main' | 'sku'): DetailWorkflowProject {
+    const currentEnabled = project.enabledStages ?? {
+        main: project.screens.some((s) => s.kind === 'main'),
+        sku: project.screens.some((s) => s.kind === 'sku'),
+    };
+    if (currentEnabled[stage] && project.screens.some((s) => s.kind === stage)) {
+        return { ...project, enabledStages: { ...currentEnabled, [stage]: true } };
+    }
+    const defaultCardIds = project.cards.map((c) => c.id);
+    const staged = stage === 'main' ? project.stagedMainScreens : project.stagedSkuScreens;
+    const rawAdded = staged && staged.length
+        ? staged.map((s) => ({
+            ...s,
+            cardIds: s.cardIds.length ? s.cardIds : (defaultCardIds.slice(0, 2)),
+        }))
+        : stage === 'main'
+            ? createMainExtensionScreens(defaultCardIds)
+            : createSkuExtensionScreens(defaultCardIds);
+    return {
+        ...project,
+        screens: [...project.screens, ...rawAdded],
+        enabledStages: { ...currentEnabled, [stage]: true },
+        stagedMainScreens: stage === 'main' ? [] : project.stagedMainScreens,
+        stagedSkuScreens: stage === 'sku' ? [] : project.stagedSkuScreens,
+    };
+}
+
+/** 清洗泛化文件名（如粘贴截图生成的 image.png），避免垫图坞全是 image。 */
+export function sanitizeCardTitle(rawFileName: string, nextIndex: number): string {
+    const base = rawFileName.replace(/\.[^.]+$/, '').trim();
+    if (!base || /^(image|img|photo|picture|paste|pasted|clipboard|screenshot|untitled|新建图片|图片)[\s_-]*\d*$/i.test(base)) {
+        return `设定卡${nextIndex}`;
+    }
+    return base.slice(0, 20);
+}
+
+/** 将 AI 返回的 1-based 设定卡序号数组映射为去重后的 cardId 列表。 */
+export function resolveCardIndicesToIds(
+    cards: DetailRefCard[],
+    indices: number[] | undefined,
+    fallbackIds: string[],
+): string[] {
+    if (!cards.length) return [];
+    const picked: string[] = [];
+    const seen = new Set<string>();
+    if (Array.isArray(indices)) {
+        for (const raw of indices) {
+            const idx = Math.floor(Number(raw)) - 1;
+            if (idx >= 0 && idx < cards.length) {
+                const id = cards[idx].id;
+                if (!seen.has(id)) {
+                    seen.add(id);
+                    picked.push(id);
+                }
+            }
+        }
+    }
+    if (picked.length) return picked;
+    const validFallback = fallbackIds.filter((id) => cards.some((c) => c.id === id));
+    return validFallback.length ? validFallback : [cards[0].id];
 }
 
 export function createDetailWorkflowProject(input?: {
@@ -218,6 +295,9 @@ export function createDetailWorkflowProject(input?: {
         competitorRefs: [],
         auditSummary: '',
         screens: createTemplateScreens(template),
+        enabledStages: { main: false, sku: false },
+        stagedMainScreens: [],
+        stagedSkuScreens: [],
         createdAt: now,
         updatedAt: now,
     };
@@ -326,6 +406,20 @@ export function parseDetailWorkflowState(raw: unknown): DetailWorkflowStoreState
             .filter((s): s is DetailScreenItem => Boolean(s))
             .map((s) => ({ ...s, cardIds: s.cardIds.filter((id) => cardIdSet.has(id)) }));
         const concurrency = p.concurrency === 1 || p.concurrency === 3 ? p.concurrency : 2;
+        const finalScreens = screens.length ? screens : createTemplateScreens('blank');
+        const rawStages = p.enabledStages && typeof p.enabledStages === 'object'
+            ? p.enabledStages as { main?: unknown; sku?: unknown }
+            : undefined;
+        const enabledStages = {
+            main: rawStages ? Boolean(rawStages.main) : finalScreens.some((s) => s.kind === 'main'),
+            sku: rawStages ? Boolean(rawStages.sku) : finalScreens.some((s) => s.kind === 'sku'),
+        };
+        const stagedMainScreens = (Array.isArray(p.stagedMainScreens) ? p.stagedMainScreens : [])
+            .map((s, idx) => sanitizeScreen(s, idx))
+            .filter((s): s is DetailScreenItem => Boolean(s));
+        const stagedSkuScreens = (Array.isArray(p.stagedSkuScreens) ? p.stagedSkuScreens : [])
+            .map((s, idx) => sanitizeScreen(s, idx))
+            .filter((s): s is DetailScreenItem => Boolean(s));
         const now = Date.now();
         projects.push({
             id: typeof p.id === 'string' && p.id ? p.id : uid(),
@@ -345,7 +439,10 @@ export function parseDetailWorkflowState(raw: unknown): DetailWorkflowStoreState
                 ? p.competitorRefs.filter((r): r is DetailWorkflowProject['competitorRefs'][number] => Boolean(r && typeof r === 'object' && (r as { media?: unknown }).media))
                 : [],
             auditSummary: typeof p.auditSummary === 'string' ? p.auditSummary : '',
-            screens: screens.length ? screens : createTemplateScreens('blank'),
+            screens: finalScreens,
+            enabledStages,
+            stagedMainScreens,
+            stagedSkuScreens,
             createdAt: typeof p.createdAt === 'number' ? p.createdAt : now,
             updatedAt: typeof p.updatedAt === 'number' ? p.updatedAt : now,
         });
