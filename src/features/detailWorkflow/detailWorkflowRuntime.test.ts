@@ -7,6 +7,7 @@ import {
     generateBatchInitialPromptsWithAi,
     resolveEffectiveScreenChannel,
     resolveHistoryItemImageUrl,
+    rewriteScreenPromptWithAi,
     runDetailWorkflowQueue,
     type DetailWorkflowIO,
 } from './detailWorkflowRuntime';
@@ -231,5 +232,52 @@ describe('detailWorkflowRuntime', () => {
             expect.anything(),
         );
         expect(received[0].get(screen.id)).toEqual({ prompt: '双卡联排提示词', cardIndices: [1, 2] });
+    });
+
+    it('sends screen reference cards on rewrite-full and falls back to text-only if images are unsupported', async () => {
+        const project = createDetailWorkflowProject({ name: '洗车机' });
+        project.cards = [
+            { id: 'c1', title: '主机六视图', anchorNote: '', media: { name: '1.png', width: 10, height: 10, url: 'u1' } },
+        ];
+        const screen = { ...project.screens[0], cardIds: ['c1'] };
+        const chatConfig = { ...makeModel('gpt-4o-vision'), type: 'Chat', chatCapabilities: { images: true } } as ApiConfig;
+
+        const io = makeIO();
+        io.callVision = vi.fn(async () => JSON.stringify({ changeSummary: '带图重写', prompt: '重写后提示词' }));
+        const okRes = await rewriteScreenPromptWithAi({
+            mode: 'rewrite-full',
+            project,
+            screen,
+            currentPrompt: '旧词',
+            userInstruction: '更有质感',
+            chatConfig,
+            io,
+        });
+        expect(okRes.prompt).toBe('重写后提示词');
+        expect(io.callVision).toHaveBeenCalledWith(
+            expect.stringContaining('你收到的图片按顺序依次对应以下本屏设定卡'),
+            ['resolved://1.png'],
+            expect.anything(),
+            expect.anything(),
+            undefined,
+            expect.anything(),
+        );
+
+        const fallbackIo = makeIO();
+        fallbackIo.callVision = vi.fn()
+            .mockRejectedValueOnce(new Error('400 unsupported image input'))
+            .mockResolvedValueOnce(JSON.stringify({ changeSummary: '纯文本降级', prompt: '降级重写词' }));
+        const fbRes = await rewriteScreenPromptWithAi({
+            mode: 'rewrite-full',
+            project,
+            screen,
+            currentPrompt: '旧词',
+            userInstruction: '更有质感',
+            chatConfig,
+            io: fallbackIo,
+        });
+        expect(fbRes.prompt).toBe('降级重写词');
+        expect(fallbackIo.callVision).toHaveBeenCalledTimes(2);
+        expect((fallbackIo.callVision as ReturnType<typeof vi.fn>).mock.calls[1][1]).toEqual([]);
     });
 });

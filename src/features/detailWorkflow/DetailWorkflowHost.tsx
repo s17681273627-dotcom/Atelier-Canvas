@@ -21,7 +21,7 @@ export interface DetailWorkflowHostProps {
     onSendToCanvas?: FalToolCanvasSender;
 }
 
-/** 独立文档会话上的详情页工坊宿主，复用画布原生 runEditImage 而不向画布节点写临时状态。 */
+/** 独立文档会话上的详情页大师宿主，复用画布原生 runEditImage 而不向画布节点写临时状态。 */
 export default function DetailWorkflowHost({
     active,
     host,

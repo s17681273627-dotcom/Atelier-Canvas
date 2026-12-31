@@ -8,6 +8,7 @@ import type {
     DetailScreenItem,
     DetailScreenKind,
     DetailScreenRatio,
+    DetailStylePreset,
     DetailWorkflowProject,
 } from './detailWorkflowTypes';
 
@@ -24,6 +25,7 @@ export interface Stage1AuditResult {
     auditSummary: string;
     productAnchor?: string;
     physicsRedlines?: string;
+    recommendedStylePreset?: DetailStylePreset;
     styleSuggestion?: string;
     screens: Stage1AuditScreenDraft[];
 }
@@ -138,6 +140,7 @@ ${rawSheetDigest}
   "auditSummary": "不超过 400 字的 5 项排雷结论与缺口提醒",
   "productAnchor": "不超过 200 字的真机外观硬锁定要点",
   "physicsRedlines": "不超过 200 字的物理连接/开关/禁止项红线",
+  "recommendedStylePreset": "bright-villa | dark-industrial | cool-tech | custom 四选一，根据产品品类与表格文案调性判断最匹配的美学基调",
   "styleSuggestion": "不超过 120 字的整体视觉基调建议",
   "screens": [
     {
@@ -294,6 +297,7 @@ export function buildSingleRewritePrompt(
     screen: DetailScreenItem,
     currentPrompt: string,
     userInstruction: string,
+    withCardImages = false,
 ): string {
     const cards = resolveScreenCards(project, screen);
     return `你是资深电商详情视觉提示词总监。用户对当前屏的提示词不满意，需要你输出**完整可独立生图的整屏重写提示词**（7 段式骨架）。
@@ -311,7 +315,7 @@ ${project.physicsRedlines.trim() || '正面视角背面接口被遮挡不可见�
 - 屏序与主题：${screen.code}｜${screen.title}（类型：${screen.kind}，画幅：${screen.ratio}）
 - 文案/卖点：${screen.copyText.trim() || '（无）'}
 - 后期留白：${screen.leaveBlankNote.trim() || '（无）'}
-- 本屏实际按序上传的参考图（正文**只能**使用以下编号）：
+- 本屏实际按序上传的参考图（正文**只能**使用以下编号）${withCardImages ? '；你收到的图片按顺序依次对应以下本屏设定卡，请严格对照真机结构与用户修改意见重写，严禁外观结构漂移' : ''}：
 ${describeScreenRefTable(cards, screen.extraRefs.length)}
 
 【原提示词】
@@ -433,10 +437,13 @@ export function parseStage1AuditResult(text: string): Stage1AuditResult {
                 ratio,
             };
         });
+    const validPresets = new Set<string>(['bright-villa', 'dark-industrial', 'cool-tech', 'custom']);
+    const rawPreset = typeof parsed.recommendedStylePreset === 'string' ? parsed.recommendedStylePreset.trim() : '';
     return {
         auditSummary: typeof parsed.auditSummary === 'string' ? parsed.auditSummary.trim() : '已完成排雷拆屏。',
         productAnchor: typeof parsed.productAnchor === 'string' ? parsed.productAnchor.trim() : undefined,
         physicsRedlines: typeof parsed.physicsRedlines === 'string' ? parsed.physicsRedlines.trim() : undefined,
+        recommendedStylePreset: validPresets.has(rawPreset) ? (rawPreset as DetailStylePreset) : undefined,
         styleSuggestion: typeof parsed.styleSuggestion === 'string' ? parsed.styleSuggestion.trim() : undefined,
         screens,
     };

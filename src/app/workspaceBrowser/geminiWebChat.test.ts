@@ -382,6 +382,63 @@ it('handles personal accounts where image chips appear after model switch, have 
     expect(ratioChip.click).not.toHaveBeenCalled();
 });
 
+it('reopens the thinking_level submenu before confirming the selected effort', async () => {
+    let mainOpen = false;
+    let submenuOpen = false;
+    let selectedEffort = 'low';
+    const rect = () => ({ width: 120 });
+    const hidden = () => ({ width: 0 });
+    const modelRow = {
+        innerText: '4 Neon',
+        getBoundingClientRect: () => mainOpen ? rect() : hidden(),
+        matches: () => false,
+        querySelector: () => null,
+        getAttribute: () => 'true',
+    };
+    const makeEffortOption = (key: string, label: string) => ({
+        hasAttribute: () => false,
+        matches: () => false,
+        getBoundingClientRect: () => mainOpen && submenuOpen ? rect() : hidden(),
+        getAttribute: (name: string) => name === 'aria-checked' ? String(selectedEffort === key) : null,
+        querySelector: (selector: string) => selector === '.label' ? { textContent: label } : null,
+        click: vi.fn(() => {
+            selectedEffort = key;
+            mainOpen = false;
+            submenuOpen = false;
+        }),
+    });
+    const effortOptions = [
+        makeEffortOption('low', '低'),
+        makeEffortOption('medium', '中'),
+        makeEffortOption('high', '高'),
+    ];
+    const submenu = {
+        getBoundingClientRect: () => mainOpen ? rect() : hidden(),
+        matches: () => false,
+        querySelector: () => null,
+        click: vi.fn(() => { submenuOpen = true; }),
+    };
+    const trigger = { click: vi.fn(() => { mainOpen = true; submenuOpen = false; }) };
+    const document = {
+        querySelector: (s: string) => s === '[data-test-id="bard-mode-menu-button"]' ? trigger
+            : s === '[value="thinking_level"]' ? (mainOpen ? submenu : null)
+                : null,
+        querySelectorAll: (s: string) => s === '[data-test-id^="bard-mode-option-"]' ? (mainOpen ? [modelRow] : [])
+            : s === '[role="menuitemradio"]' ? (mainOpen && submenuOpen ? effortOptions : [])
+                : [],
+    };
+    const result = await runInNewContext(`(${page})({action:'effort',effort:'medium'})`, {
+        location: { origin: 'https://gemini.google.com' },
+        window: { __atelierGeminiDraft: {} },
+        document,
+        setTimeout,
+    });
+    expect(result).toEqual({ ok: true });
+    expect(selectedEffort).toBe('medium');
+    expect(submenu.click).toHaveBeenCalledTimes(2);
+    expect(effortOptions[1].click).toHaveBeenCalledTimes(1);
+});
+
 it('reuses an unambiguous signed-in personal Gemini account from another browser scope', async () => {
     const store: Record<string, string> = {
         'workspace-browser-session:canvas:test': JSON.stringify({ index: 0, tabs: [{ url: '' }] }),

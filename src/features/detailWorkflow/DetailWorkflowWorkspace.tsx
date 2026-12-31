@@ -16,9 +16,11 @@ import {
     Loader2,
     Maximize2,
     Pause,
+    Pencil,
     Play,
     Plus,
     RefreshCw,
+    Save,
     Send,
     ShieldAlert,
     Sparkles,
@@ -148,6 +150,10 @@ export default function DetailWorkflowWorkspace({
     const [activeStage, setActiveStage] = useState<DetailScreenKind>('detail');
     const [selectedScreenId, setSelectedScreenId] = useState<string>(() => activeProject.screens[0]?.id ?? '');
     const [projectMenuOpen, setProjectMenuOpen] = useState(false);
+    const [renamingProject, setRenamingProject] = useState(false);
+    const [renameDraft, setRenameDraft] = useState('');
+    const [justSaved, setJustSaved] = useState(false);
+    const [confirmAction, setConfirmAction] = useState<null | 'batch-prompts' | 'batch-render'>(null);
     const [cardsDrawerOpen, setCardsDrawerOpen] = useState(false);
     const [showCompRefs, setShowCompRefs] = useState(false);
     const [activeDropdown, setActiveDropdown] = useState<ChatModelDropdownActive>(null);
@@ -170,6 +176,8 @@ export default function DetailWorkflowWorkspace({
     const jsonInputRef = useRef<HTMLInputElement>(null);
     const pickerDialogRef = useRef<HTMLDialogElement>(null);
     const stageImageBtnRef = useRef<HTMLButtonElement>(null);
+    const renameInputRef = useRef<HTMLInputElement>(null);
+    const savedTimerRef = useRef<number | null>(null);
     const stopQueueRef = useRef(false);
     const ownerRef = useRef(`detail-workflow-${crypto.randomUUID()}`);
 
@@ -249,17 +257,65 @@ export default function DetailWorkflowWorkspace({
     const persistNow = () => {
         try {
             saveDetailWorkflowState(stateRef.current);
+            return true;
         } catch {
-            notify('详情页工坊草稿保存失败，请检查本地存储空间。', 'warn');
+            notify('详情页大师草稿保存失败，请检查本地存储空间。', 'warn');
+            return false;
         }
     };
+
+    const handleManualSave = () => {
+        if (!persistNow()) return;
+        toastSuccess(`项目「${activeProject.name}」已保存`);
+        setJustSaved(true);
+        if (savedTimerRef.current !== null) window.clearTimeout(savedTimerRef.current);
+        savedTimerRef.current = window.setTimeout(() => {
+            setJustSaved(false);
+            savedTimerRef.current = null;
+        }, 1800);
+    };
+
+    const startInlineRename = () => {
+        setRenameDraft(activeProject.name);
+        setRenamingProject(true);
+        setProjectMenuOpen(false);
+    };
+
+    const commitInlineRename = () => {
+        const trimmed = renameDraft.trim();
+        setRenamingProject(false);
+        if (trimmed && trimmed !== activeProject.name) {
+            patchProject(activeProject.id, (p) => ({ ...p, name: trimmed }));
+            toastSuccess(`已重命名为「${trimmed}」`);
+        }
+    };
+
+    useEffect(() => () => {
+        if (savedTimerRef.current !== null) window.clearTimeout(savedTimerRef.current);
+    }, []);
+
+    useEffect(() => {
+        if (renamingProject) {
+            renameInputRef.current?.focus();
+            renameInputRef.current?.select();
+        }
+    }, [renamingProject]);
+
+    useEffect(() => {
+        if (!confirmAction) return;
+        const onKeyDown = (event: KeyboardEvent) => {
+            if (event.key === 'Escape') setConfirmAction(null);
+        };
+        window.addEventListener('keydown', onKeyDown);
+        return () => window.removeEventListener('keydown', onKeyDown);
+    }, [confirmAction]);
 
     useEffect(() => {
         persistNow();
     }, [storeState]);
 
     useEffect(() => registerCacheDirectorySaver(async () => {
-        if (queueRunning) throw new Error('详情页工坊正在批量出图，请先暂停再切换存储位置。');
+        if (queueRunning) throw new Error('详情页大师正在批量出图，请先暂停再切换存储位置。');
         persistNow();
     }), [queueRunning]);
 
@@ -411,7 +467,7 @@ export default function DetailWorkflowWorkspace({
             setProjectMenuOpen(false);
             notify(`已导入项目「${imported.name}」`);
         } catch {
-            notify('导入 JSON 失败，请确认文件为详情页工坊导出的项目文件。', 'warn');
+            notify('导入 JSON 失败，请确认文件为详情页大师导出的项目文件。', 'warn');
         }
     };
 
@@ -536,6 +592,8 @@ export default function DetailWorkflowWorkspace({
             let auditSummary = `已从「${parsed.fileName}」提取 ${parsed.rows.length} 行文案与 ${parsed.extractedRefs.length} 张内嵌图（已隔离在参考区）。`;
             let productAnchor = activeProject.productAnchor;
             let physicsRedlines = activeProject.physicsRedlines;
+            let recommendedStylePreset: DetailStylePreset | undefined;
+            let styleSuggestion: string | undefined;
 
             if (globalChatModel && parsed.rawSheetDigest.trim()) {
                 setBusyLabel('正在调用分析模型执行 5 项排雷与拆屏…');
@@ -544,6 +602,8 @@ export default function DetailWorkflowWorkspace({
                     auditSummary = audit.auditSummary;
                     if (audit.productAnchor) productAnchor = audit.productAnchor;
                     if (audit.physicsRedlines) physicsRedlines = audit.physicsRedlines;
+                    recommendedStylePreset = audit.recommendedStylePreset;
+                    styleSuggestion = audit.styleSuggestion;
                     if (audit.screens.length) {
                         candidateScreens = audit.screens.map((draft) => createScreenItem(draft));
                     }
@@ -558,6 +618,13 @@ export default function DetailWorkflowWorkspace({
                 .map((s) => ({ ...s, cardIds: allCardIds.length ? suggestHeuristicCardIds({ ...activeProject, cards: activeProject.cards }, s) : [] }));
             const mainStaged = candidateScreens.filter((s) => s.kind === 'main');
             const skuStaged = candidateScreens.filter((s) => s.kind === 'sku');
+            const shouldApplyStyle = Boolean(
+                recommendedStylePreset
+                && !(activeProject.stylePreset === 'custom' && activeProject.customStyleNote.trim()),
+            );
+            const styleNote = shouldApplyStyle && recommendedStylePreset
+                ? `已自动匹配风格「${STYLE_PRESET_META[recommendedStylePreset].label}」。`
+                : '';
             const stageNote = (mainStaged.length || skuStaged.length)
                 ? `已将 ${mainStaged.length} 张主图、${skuStaged.length} 张 SKU 暂存，首轮仅规划详情页（后续可点顶部「+ 主图」「+ SKU」启用）。`
                 : '';
@@ -566,6 +633,14 @@ export default function DetailWorkflowWorkspace({
                 ...p,
                 productAnchor,
                 physicsRedlines,
+                ...(shouldApplyStyle && recommendedStylePreset
+                    ? {
+                        stylePreset: recommendedStylePreset,
+                        customStyleNote: recommendedStylePreset === 'custom' && styleSuggestion
+                            ? styleSuggestion
+                            : p.customStyleNote,
+                    }
+                    : {}),
                 auditSummary,
                 competitorRefs: [...p.competitorRefs, ...parsed.extractedRefs],
                 screens: detailScreens.length ? detailScreens : p.screens,
@@ -579,7 +654,7 @@ export default function DetailWorkflowWorkspace({
                 setCardsDrawerOpen(true);
                 setShowCompRefs(true);
             }
-            notify([auditSummary, stageNote, ...parsed.warnings].filter(Boolean).join(' '), parsed.warnings.length ? 'warn' : 'info');
+            notify([auditSummary, styleNote, stageNote, ...parsed.warnings].filter(Boolean).join(' '), parsed.warnings.length ? 'warn' : 'info');
         } catch (error) {
             notify(sanitizeGenerationApiErrorMessage(error instanceof Error ? error.message : String(error)), 'warn');
         } finally {
@@ -802,6 +877,26 @@ export default function DetailWorkflowWorkspace({
         }
     };
 
+    const requestConfirmBatchPrompts = () => {
+        if (busyLabel || queueRunning || !stageScreens.length) return;
+        setConfirmAction('batch-prompts');
+    };
+
+    const requestConfirmBatchRender = () => {
+        if (busyLabel || queueRunning) return;
+        if (!activeProject.cards.length) {
+            notify('请先点击顶部「设定卡」上传至少 1 张产品设定卡（图1）。', 'warn');
+            setCardsDrawerOpen(true);
+            return;
+        }
+        const pending = stageScreens.filter((s) => s.status !== 'completed' && !s.retryBlocked);
+        if (!pending.length) {
+            notify('当前阶段全部屏已完成，或存在待核对渠道任务（可在中栏单独重跑）。', 'warn');
+            return;
+        }
+        setConfirmAction('batch-render');
+    };
+
     const handleRunBatchStage = () => {
         const pending = stageScreens.filter((s) => s.status !== 'completed' && !s.retryBlocked);
         if (!pending.length) {
@@ -890,6 +985,11 @@ export default function DetailWorkflowWorkspace({
 
     const stageCompletedCount = stageScreens.filter((s) => s.status === 'completed').length;
     const focusedCompleted = focusedHistoryItem && focusedHistoryItem.status === 'completed';
+    const pendingRenderScreens = stageScreens.filter((s) => s.status !== 'completed' && !s.retryBlocked);
+    const missingPromptCount = stageScreens.filter((s) => !getActivePromptVersion(s)?.prompt.trim()).length;
+    const promptTargetCount = missingPromptCount || stageScreens.length;
+    const overriddenRenderCount = pendingRenderScreens.filter((s) => Boolean(s.overrideModelId || s.overridePlatformGroup || s.overrideResolution)).length;
+    const currentResDisplay = globalResOptions.includes(activeProject.globalResolution) ? activeProject.globalResolution : globalResOptions[0];
 
     return createPortal(
         <div className={`dw-root${isDark ? '' : ' is-light'}`}>
@@ -902,26 +1002,97 @@ export default function DetailWorkflowWorkspace({
             <header className="dw-topbar">
                 <div className="dw-brand">
                     <Layers size={15} />
-                    <span>详情页工坊</span>
+                    <span>详情页大师</span>
                 </div>
+
+                <div className="dw-project-group">
+                    {renamingProject ? (
+                        <input
+                            ref={renameInputRef}
+                            className="dw-input dw-project-rename-input"
+                            aria-label="编辑项目名称"
+                            value={renameDraft}
+                            onChange={(e) => setRenameDraft(e.target.value)}
+                            onBlur={commitInlineRename}
+                            onKeyDown={(e) => {
+                                if (e.key === 'Enter') commitInlineRename();
+                                if (e.key === 'Escape') setRenamingProject(false);
+                            }}
+                        />
+                    ) : (
+                        <button
+                            type="button"
+                            className="dw-project-trigger"
+                            title="单击管理项目 / 双击直接改名"
+                            onClick={() => setProjectMenuOpen((v) => !v)}
+                            onDoubleClick={(e) => {
+                                e.stopPropagation();
+                                startInlineRename();
+                            }}
+                        >
+                            <span className="dw-project-trigger-name">{activeProject.name}</span>
+                            <ChevronDown size={13} />
+                        </button>
+                    )}
+                    <button
+                        type="button"
+                        className="dw-btn is-icon is-sm"
+                        title="重命名当前项目"
+                        aria-label="重命名当前项目"
+                        onClick={startInlineRename}
+                    >
+                        <Pencil size={12} />
+                    </button>
+                    <button
+                        type="button"
+                        className={`dw-btn is-sm dw-save-btn${justSaved ? ' is-saved' : ''}`}
+                        title="立即保存当前项目到本地"
+                        onClick={handleManualSave}
+                    >
+                        {justSaved ? <Check size={12} /> : <Save size={12} />}
+                        <span>{justSaved ? '已保存' : '保存'}</span>
+                    </button>
+                </div>
+
+                <div className="dw-divider" />
+
+                {/* 作业顺序 ① 设定卡 → ② 导入表格 → ③ 阶段 */}
+                <button
+                    type="button"
+                    className={`dw-cards-pill${cardsDrawerOpen ? ' is-open' : ''}`}
+                    title="① 先上传产品设定卡与全局规则"
+                    onClick={() => setCardsDrawerOpen((v) => !v)}
+                >
+                    <span className="dw-mini-stack">
+                        {activeProject.cards.length === 0 ? (
+                            <ImagePlus size={13} />
+                        ) : (
+                            activeProject.cards.slice(0, 3).map((c) => (
+                                <span key={c.id} className="dw-mini-stack-item">
+                                    <MediaThumb media={c.media} alt={c.title} />
+                                </span>
+                            ))
+                        )}
+                    </span>
+                    <span>设定卡 {activeProject.cards.length}</span>
+                    {activeProject.competitorRefs.length > 0 && (
+                        <span className="dw-badge is-warn">隔离{activeProject.competitorRefs.length}</span>
+                    )}
+                </button>
 
                 <button
                     type="button"
-                    className="dw-project-trigger"
-                    title="管理项目 / 新建 / 导入导出"
-                    onClick={() => setProjectMenuOpen((v) => !v)}
+                    className="dw-btn is-sm"
+                    title="② 上传需求 Excel 并自动排雷拆屏"
+                    disabled={Boolean(busyLabel)}
+                    onClick={() => xlsxInputRef.current?.click()}
                 >
-                    <span className="dw-project-trigger-name">{activeProject.name}</span>
-                    <ChevronDown size={13} />
-                </button>
-
-                <button type="button" className="dw-btn is-sm" disabled={Boolean(busyLabel)} onClick={() => xlsxInputRef.current?.click()}>
                     <FileSpreadsheet size={13} /> 导入表格
                 </button>
 
                 <div className="dw-divider" />
 
-                {/* 阶段分段器：首轮仅详情页，主图/SKU 按需扩展 */}
+                {/* ③ 阶段分段器：首轮仅详情页，主图/SKU 按需扩展 */}
                 <div className="dw-stage-tabs" role="tablist" aria-label="创作阶段">
                     <button
                         type="button"
@@ -953,29 +1124,6 @@ export default function DetailWorkflowWorkspace({
                         {skuEnabled ? `SKU ${skuCount}` : '+ SKU'}
                     </button>
                 </div>
-
-                {/* 设定卡抽屉触发按钮（平时零占用主屏高度） */}
-                <button
-                    type="button"
-                    className={`dw-cards-pill${cardsDrawerOpen ? ' is-open' : ''}`}
-                    onClick={() => setCardsDrawerOpen((v) => !v)}
-                >
-                    <span className="dw-mini-stack">
-                        {activeProject.cards.length === 0 ? (
-                            <ImagePlus size={13} />
-                        ) : (
-                            activeProject.cards.slice(0, 3).map((c) => (
-                                <span key={c.id} className="dw-mini-stack-item">
-                                    <MediaThumb media={c.media} alt={c.title} />
-                                </span>
-                            ))
-                        )}
-                    </span>
-                    <span>设定卡 {activeProject.cards.length}</span>
-                    {activeProject.competitorRefs.length > 0 && (
-                        <span className="dw-badge is-warn">隔离{activeProject.competitorRefs.length}</span>
-                    )}
-                </button>
 
                 <div className="dw-top-spacer" />
 
@@ -1274,7 +1422,7 @@ export default function DetailWorkflowWorkspace({
                 {/* 左栏：屏序胶片带 */}
                 <aside className="dw-sidebar">
                     <div className="dw-sidebar-top">
-                        <button type="button" className="dw-btn" disabled={Boolean(busyLabel) || queueRunning} onClick={() => void handleGenerateAllInitialPrompts()}>
+                        <button type="button" className="dw-btn" disabled={Boolean(busyLabel) || queueRunning || !stageScreens.length} onClick={requestConfirmBatchPrompts}>
                             <Sparkles size={13} /> 一键写全套词
                         </button>
                         {queueRunning ? (
@@ -1282,7 +1430,7 @@ export default function DetailWorkflowWorkspace({
                                 <Pause size={13} /> 暂停出图 ({stageCompletedCount}/{stageScreens.length})
                             </button>
                         ) : (
-                            <button type="button" className="dw-btn is-primary" disabled={Boolean(busyLabel)} onClick={handleRunBatchStage}>
+                            <button type="button" className="dw-btn is-primary" disabled={Boolean(busyLabel)} onClick={requestConfirmBatchRender}>
                                 <Play size={13} /> 一键出图 ({stageCompletedCount}/{stageScreens.length})
                             </button>
                         )}
@@ -1686,6 +1834,78 @@ export default function DetailWorkflowWorkspace({
                     ))}
                 </div>
             </dialog>
+
+            {confirmAction && (
+                <div className="dw-drawer-overlay dw-confirm-overlay" onClick={() => setConfirmAction(null)}>
+                    <div
+                        className="dw-confirm-card"
+                        role="dialog"
+                        aria-modal="true"
+                        aria-labelledby="dw-confirm-title"
+                        onClick={(e) => e.stopPropagation()}
+                    >
+                        {confirmAction === 'batch-prompts' ? (
+                            <>
+                                <h3 id="dw-confirm-title" className="dw-confirm-title">确认一键写全套词？</h3>
+                                <p className="dw-confirm-desc">
+                                    {missingPromptCount > 0
+                                        ? `将为当前阶段缺失提示词的 ${promptTargetCount} 屏生成 7 段式初版词并按屏智能配卡。`
+                                        : `当前阶段 ${stageScreens.length} 屏已有提示词，本次将全部重新生成新版本（旧版本仍会保留在版本栏中）。`}
+                                </p>
+                                <div className="dw-confirm-list">
+                                    <div><span>分析模型</span><strong>{globalChatModel?.modelName || '未配置（将使用本地模板）'}</strong></div>
+                                    <div><span>已传设定卡</span><strong>{activeProject.cards.length} 张</strong></div>
+                                    <div><span>当前视觉风格</span><strong>{STYLE_PRESET_META[activeProject.stylePreset].label}</strong></div>
+                                </div>
+                                <div className="dw-confirm-actions">
+                                    <button type="button" className="dw-btn" onClick={() => setConfirmAction(null)}>取消</button>
+                                    <button
+                                        type="button"
+                                        className="dw-btn is-primary"
+                                        onClick={() => {
+                                            setConfirmAction(null);
+                                            void handleGenerateAllInitialPrompts();
+                                        }}
+                                    >
+                                        <Sparkles size={13} /> 确认开始写词
+                                    </button>
+                                </div>
+                            </>
+                        ) : (
+                            <>
+                                <h3 id="dw-confirm-title" className="dw-confirm-title">确认一键批量出图？</h3>
+                                <p className="dw-confirm-desc">
+                                    即将向生图渠道提交 {pendingRenderScreens.length} 屏任务，可能会产生模型调用费用或额度消耗，请核对以下配置：
+                                </p>
+                                <div className="dw-confirm-list">
+                                    <div><span>本次待出图</span><strong>{pendingRenderScreens.length} 屏（已跳过完成/待核对 {stageScreens.length - pendingRenderScreens.length} 屏）</strong></div>
+                                    <div>
+                                        <span>默认生图渠道</span>
+                                        <strong>
+                                            {globalModel?.modelName || '未选'} · {currentResDisplay}
+                                            {overriddenRenderCount > 0 ? `（含 ${overriddenRenderCount} 屏自定义渠道）` : ''}
+                                        </strong>
+                                    </div>
+                                    <div><span>并发路数</span><strong>{activeProject.concurrency} 路</strong></div>
+                                </div>
+                                <div className="dw-confirm-actions">
+                                    <button type="button" className="dw-btn" onClick={() => setConfirmAction(null)}>取消</button>
+                                    <button
+                                        type="button"
+                                        className="dw-btn is-primary"
+                                        onClick={() => {
+                                            setConfirmAction(null);
+                                            handleRunBatchStage();
+                                        }}
+                                    >
+                                        <Play size={13} /> 确认开始出图
+                                    </button>
+                                </div>
+                            </>
+                        )}
+                    </div>
+                </div>
+            )}
 
             {preview && createPortal(
                 <LightboxHost

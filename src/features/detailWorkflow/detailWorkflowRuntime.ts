@@ -284,13 +284,52 @@ export async function rewriteScreenPromptWithAi(options: {
         return parseRewritePromptResult(text);
     }
 
-    const prompt = options.mode === 'single-point-edit'
-        ? buildSinglePointEditPrompt(options.project, options.screen, options.currentPrompt, options.userInstruction)
-        : buildSingleRewritePrompt(options.project, options.screen, options.currentPrompt, options.userInstruction);
-    const text = await io.callVision(prompt, [], resolved, options.project.chatPlatformGroup, options.signal, {
-        maxTokens: 6000,
-        jsonOutput: true,
-    });
+    if (options.mode === 'single-point-edit') {
+        const prompt = buildSinglePointEditPrompt(options.project, options.screen, options.currentPrompt, options.userInstruction);
+        const text = await io.callVision(prompt, [], resolved, options.project.chatPlatformGroup, options.signal, {
+            maxTokens: 6000,
+            jsonOutput: true,
+        });
+        return parseRewritePromptResult(text);
+    }
+
+    // rewrite-full：若分析模型支持看图且本屏有设定卡/补图，一并带上原图防止改词导致真机结构漂移。
+    let cardUrls: string[] = [];
+    if ((cards.length > 0 || options.screen.extraRefs.length > 0) && resolved.chatCapabilities?.images !== false) {
+        try {
+            const mediaList = [
+                ...cards.map((c) => c.media),
+                ...options.screen.extraRefs,
+            ].slice(0, 6);
+            cardUrls = await Promise.all(mediaList.map((m) => io.resolveMedia(m)));
+        } catch {
+            cardUrls = [];
+        }
+    }
+    const callRewriteFull = async (images: string[]) => {
+        const prompt = buildSingleRewritePrompt(
+            options.project,
+            options.screen,
+            options.currentPrompt,
+            options.userInstruction,
+            images.length > 0,
+        );
+        return io.callVision(prompt, images, resolved, options.project.chatPlatformGroup, options.signal, {
+            maxTokens: 6000,
+            jsonOutput: true,
+        });
+    };
+    let text: string;
+    try {
+        text = await callRewriteFull(cardUrls);
+    } catch (error) {
+        if (error instanceof Error && error.name === 'AbortError') throw error;
+        if (cardUrls.length > 0 && /image|vision|multimodal|unsupported|400|415|图片/i.test(String(error))) {
+            text = await callRewriteFull([]);
+        } else {
+            throw error;
+        }
+    }
     return parseRewritePromptResult(text);
 }
 

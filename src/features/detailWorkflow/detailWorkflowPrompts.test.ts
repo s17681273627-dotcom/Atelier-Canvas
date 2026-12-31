@@ -72,9 +72,13 @@ describe('detailWorkflowPrompts', () => {
     });
 
     it('parses fenced JSON outputs including cardIndices and ref card analysis', () => {
-        const audit = parseStage1AuditResult('```json\n{"auditSummary":"已排雷","screens":[{"code":"01","kind":"detail","title":"首屏","copyText":"文案","leaveBlankNote":"","ratio":"9:16"}]}\n```');
+        const audit = parseStage1AuditResult('```json\n{"auditSummary":"已排雷","recommendedStylePreset":"dark-industrial","screens":[{"code":"01","kind":"detail","title":"首屏","copyText":"文案","leaveBlankNote":"","ratio":"9:16"}]}\n```');
         expect(audit.auditSummary).toBe('已排雷');
+        expect(audit.recommendedStylePreset).toBe('dark-industrial');
         expect(audit.screens).toHaveLength(1);
+
+        const invalidStyleAudit = parseStage1AuditResult('{"auditSummary":"ok","recommendedStylePreset":"neon-unknown","screens":[]}');
+        expect(invalidStyleAudit.recommendedStylePreset).toBeUndefined();
 
         const rewrite = parseRewritePromptResult('前缀说明\n{"diagnosis":"主体过小","changeSummary":"放大至75%","prompt":"新提示词"}\n尾注');
         expect(rewrite.diagnosis).toBe('主体过小');

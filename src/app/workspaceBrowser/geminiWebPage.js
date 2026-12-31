@@ -109,20 +109,31 @@
             return { ok: true };
         }
         if (action === 'effort') {
-            await showMenu();
-            const submenu = find('[value="thinking_level"]');
-            if (!visible(submenu) || locked(submenu)) return { error: '当前 Gemini 模型未开放思考等级。' };
             const labels = { low: /^(低|low)$/i, medium: /^(中|medium)$/i, high: /^(高|high)$/i };
+            const submenuOf = () => find('[value="thinking_level"]');
             const option = () => all('[role="menuitemradio"]').find(row => !row.hasAttribute('data-test-id') &&
                 labels[effort]?.test(row.querySelector('.label')?.textContent.trim()));
-            if (!checked(option())) {
-                submenu.click();
-                const row = await until(() => visible(option()) && option());
-                if (!row || locked(row)) return { error: '当前 Gemini 账号未开放所选思考等级。' };
-                row.click();
-                await until(() => !rows().length || checked(option()));
+            const openEffortSubmenu = async () => {
                 await showMenu();
-                if (!checked(option())) return { error: 'Gemini 未确认思考等级。' };
+                const sub = submenuOf();
+                if (!visible(sub) || locked(sub)) return null;
+                if (!visible(option())) {
+                    sub.click();
+                    await until(() => visible(option()));
+                }
+                return sub;
+            };
+            const submenu = await openEffortSubmenu();
+            if (!submenu) return { error: '当前 Gemini 模型未开放思考等级。' };
+            const initial = option();
+            if (!checked(initial)) {
+                if (!initial || locked(initial)) return { error: '当前 Gemini 账号未开放所选思考等级。' };
+                initial.click();
+                await until(() => !rows().length || checked(option()));
+                if (!checked(option())) {
+                    const reopened = await openEffortSubmenu();
+                    if (!reopened || !checked(option())) return { error: 'Gemini 未确认思考等级。' };
+                }
             }
             await closeMenu();
             return { ok: true };

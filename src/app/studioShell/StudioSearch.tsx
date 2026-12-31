@@ -62,7 +62,7 @@ function SearchPanel({ projects, onClose }: { projects: ProjectMeta[]; onClose: 
         action('canvas', '回到画布', '继续当前画布', goStudioCanvas);
         action('projects', '打开项目库', '项目与画布', goStudioProjects);
         action('generation', '打开言绘', '图片、视频与音频创作', () => setStudioView('generation'));
-        action('detail-workflow', '打开详情页工坊', '表格拆屏、设定卡锁机与整套出图', () => setStudioView('detail-workflow'));
+        action('detail-workflow', '打开详情页大师', '表格拆屏、设定卡锁机与整套出图', () => setStudioView('detail-workflow'));
         action('materials', '打开素材管理', '浏览与管理素材', () => setStudioView('materials'));
         action('bots', '打开 Bot', '助手与群聊', () => setStudioView('bots'));
         action('toolbox', '打开工具', '创作与游戏工具', openStudioToolboxHome);
